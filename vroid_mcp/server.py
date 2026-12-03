@@ -194,17 +194,18 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None) -> Fa
     def ready_tool(**options):
         """Register the tool now, launch the app on first use."""
         owned_disposable = options.pop('owned_disposable', False)
+        copy_only = options.pop('copy_only', False) or owned_disposable
         def register(function):
             @wraps(function)
             async def ready(*args, **kwargs):
                 async with session_gate():
+                    if copy_only and runtime.current.mode != 'copy':
+                        raise ValueError('OWNED_COPY_REQUIRED')
                     if owned_disposable:
                         # Refuse before initialization, dirty-state bookkeeping
                         # or an attached edit receipt can touch a real session.
                         from inspect import signature
                         bound = signature(function).bind(*args, **kwargs)
-                        if runtime.current.mode != 'copy':
-                            raise ValueError('OWNED_COPY_REQUIRED')
                         from .runtime_situation import validate_situation_request
                         bound.apply_defaults()
                         validate_situation_request(**bound.arguments)

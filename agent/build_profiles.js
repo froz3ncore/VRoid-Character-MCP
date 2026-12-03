@@ -3,6 +3,7 @@
 // not an admission.
 const nativeBuildProfile = (() => {
     const standalone214 = {
+        hairPath: true,
         ordinaryItemSlider: true,
         session: true,
         registryObservation: true,
@@ -12,6 +13,7 @@ const nativeBuildProfile = (() => {
         },
     };
     const studio216 = {
+        hairPath: true,
         ordinaryItemSlider: true,
         session: true,
         registryObservation: true,

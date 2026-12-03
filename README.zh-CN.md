@@ -18,7 +18,7 @@ Windows · VRoid Studio 2.14.0 / 已签名独立版 2.16.0 · 0.5.0.dev0 开发�
 
 当前为 **0.5.0.dev0 开发快照**（npm 对应 `0.5.0-dev.0`），未发布新的稳定版。此 fork 的 [mcjo79 迁移对照表](MIGRATION.md)逐项列出 53 个源工具的去向、已验证的行为和限制。下文的原生测试是上游基线的历史记录；迁移功能的实机操作、保存重开、导出和画面效果须在兼容的独立副本中按[实机验收清单](docs/superpowers/native-migration-acceptance.md)分别验证。
 
-当前提供 [157 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
+当前提供 [158 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、[按 3D 路径绘制发束](tools/TOOLS.md#draw_hair_strand)、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
 
 连接 MCP 后，可以先用 `get_preset_framing` 传入 `{"category":"Clothing/Tops"}` 查看上衣的默认取景，无需启动 VRoid。`search_preset_cache` 查的是本地目录，第一次在兼容副本中执行 `sync_preset_cache` 前查不到条目是正常的。同槽服装可用 `list_clothing_templates` 和 `add_clothing_template` 从内向外叠层；`capture_review` 的 `include_images=false` 只返回本地路径。
 
@@ -64,7 +64,7 @@ Windows · VRoid Studio 2.14.0 / 已签名独立版 2.16.0 · 0.5.0.dev0 开发�
 | 方向 | 当前能力 |
 |---|---|
 | 脸与身体 | 读取和调整五官、脸型、体型、身高等原生参数；修改后读回核对 |
-| 发型与发束 | 应用已有预设，创建手绘发束组，读取和移动控制点，复制发束，调整形状与发骨参数，指派已有共享发材质 |
+| 发型与发束 | 应用预设，创建手绘组，按 3D 路径绘制发束，读取和移动控制点，复制发束，调整形状与发骨参数，指派已有共享发材质 |
 | 颜色 | 调整眼睛、皮肤、眉睫与全局发色；逐束可见发色仍有限制 |
 | 贴图与图层 | 列出真实部位、渲染器和图层；打开对应画板；导出 PNG、UV 与表面数据；导入 PNG 为新图层；显隐、透明度、重命名、删除、排序及 26 种原生混合模式 |
 | 局部妆容 | 在腮红、唇缘、眼皮、眉毛和眼下皮肤遮罩内预览并绘制软硬印章、连续笔触；保留原图层 |

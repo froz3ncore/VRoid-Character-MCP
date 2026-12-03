@@ -83,6 +83,11 @@ remain local unless separately licensed for redistribution.
 
 ## Community fork adaptations
 
+The native brush stroke sequence comes from
+[foxfire-games/VRoid-MCP at b867baa](https://github.com/foxfire-games/VRoid-MCP/commit/b867baa5564f419d8f99b197bd2d91b6f4347b9f).
+Its source license retains Copyright (c) 2026 Karylcode under MIT.
+The license text is preserved in [licenses/karylcode-upstream-20261023.txt](licenses/karylcode-upstream-20261023.txt).
+
 [BunnyBlack/VRoid-Character-MCP](https://github.com/BunnyBlack/VRoid-Character-MCP)
 `feat/mcjo79-capability-migration` at `c19aeff09c3200f6755013f6d28a476d91f7b7f6`
 is the integration this repository adopted for the mcjo79 migration. That fork

@@ -1,6 +1,8 @@
 """Serialized aggregate hair groups and exact post-settle geometry verification."""
 import math
 import struct
+from . import bridge
+from .bridge import NativeCallNotSent
 
 
 CATEGORIES = ('HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege')
@@ -29,7 +31,89 @@ def native_float(value):
     return converted
 
 
+def stroke_normals(points, normals):
+    def xyz(v):
+        return isinstance(v, (list, tuple)) and len(v) == 3 and all(
+            finite(x) and abs(x) <= 2 for x in v)
+
+    if not 2 <= len(points) <= 64 or not all(xyz(v) for v in points):
+        raise ValueError('INVALID_HAIR_PATH: use 2–64 finite local XYZ points within ±2 m')
+    if any(math.dist(a, b) < 1e-5 for a, b in zip(points, points[1:])):
+        raise ValueError('INVALID_HAIR_PATH: consecutive points must be at least 0.01 mm apart')
+    if normals is not None:
+        if len(normals) != len(points) or any(
+                not xyz(n) or abs(math.hypot(*n) - 1) > .001 for n in normals):
+            raise ValueError('INVALID_HAIR_NORMALS: supply one unit XYZ vector per point')
+        return normals
+
+    def difference(a, b):
+        return [x - y for x, y in zip(a, b)]
+
+    def project(seed, tangent):
+        dot = sum(a * b for a, b in zip(seed, tangent))
+        return [a - dot * b for a, b in zip(seed, tangent)]
+
+    result = []
+    for i, point in enumerate(points):
+        left = points[max(0, i - 1)]
+        right = points[min(len(points) - 1, i + 1)]
+        direction = difference(right, left)
+        if math.hypot(*direction) < 1e-5:
+            direction = difference(right, point)
+        length = math.hypot(*direction)
+        tangent = [v / length for v in direction]
+        seed = result[-1] if result else difference(point, (0, -.1, 0))
+        normal = project(seed, tangent)
+        length = math.hypot(*normal)
+        if length < 1e-5:
+            axis = min(range(3), key=lambda k: abs(tangent[k]))
+            normal = project([float(k == axis) for k in range(3)], tangent)
+            length = math.hypot(*normal)
+        result.append([v / length for v in normal])
+    return result
+
+
 class HairGroupTools:
+    async def draw_hair_strand(self, expected_model, category, group_id, points,
+                               normals, width, thickness, name):
+        validate(expected_model, category, group_id, True)
+        if self.mode != 'copy':
+            raise ValueError('OWNED_COPY_REQUIRED')
+        normals = stroke_normals(points, normals)
+        if not name.strip() or '\0' in name:
+            raise ValueError('INVALID_HAIR_STROKE_NAME')
+
+        async with self.lock:
+            await self._settled_for(expected_model)
+            identity = {'expected_model': expected_model, 'category': category}
+            result = None
+            try:
+                result = await self._call('draw_hair_strand', {
+                    **identity, 'group_id': group_id, 'points': points, 'normals': normals,
+                    'width': width, 'thickness': thickness, 'name': name})
+                if not result.get('ok'):
+                    self.uncertain = True
+                    raise RuntimeError('HAIR_STROKE_UNCERTAIN: do not retry: ' + str(result))
+                if result['model_token'] != expected_model or result['native_commands'] != len(points):
+                    raise RuntimeError('HAIR_STROKE_RECEIPT_MISMATCH')
+                await self._settled_for(expected_model, result['frame'])
+                readback = await self._call('list_hair_strand_points', {**identity, 'node_id': result['strand_id']})
+                rows = readback['points']
+                if (readback['model_token'] != expected_model or len(rows) != len(points)
+                        or any(not (math.dist(row['point'], p) < 1e-5 and math.dist(row['normal'], n) < 1e-5)
+                               for row, p, n in zip(rows, points, normals))):
+                    raise RuntimeError('HAIR_STROKE_POINT_READBACK_MISMATCH')
+                return {**result, 'points': rows, 'undo_steps': 1, 'settled': True}
+            except (NativeCallNotSent, bridge.frida.RPCException):
+                # A received native error during preflight precedes all writes.
+                # A native failure after entering history returns its own receipt.
+                if result is not None:
+                    self.uncertain = True
+                raise
+            except BaseException:
+                self.uncertain = True
+                raise
+
     async def list_hair_groups(self, expected_model, category=None):
         validate(expected_model, category)
         async with self.lock:

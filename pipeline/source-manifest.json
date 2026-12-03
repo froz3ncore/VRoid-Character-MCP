@@ -1,10 +1,10 @@
 {
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
- "file_count": 506,
- "total_bytes": 3656808,
- "tool_count": 157,
- "toolset_hash": "sha256:1b915b574b30020415d1ae99ed58b2190b92fc96f19be11025a48a1e30f5d77c",
+ "file_count": 507,
+ "total_bytes": 3671842,
+ "tool_count": 158,
+ "toolset_hash": "sha256:def1f1d25d98948212757a5ef89afbbfacb5e1a4df484797aa9d1cfce550d1b8",
  "files": [
   {
    "path": ".github/workflows/checks.yml",
@@ -33,8 +33,8 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 22245,
-   "sha256": "5e261a228468cb10d522dfea0df4bc6ca52af96aa306d5bba5ec66c8f83fc93f"
+   "bytes": 22641,
+   "sha256": "98a6c8c4521b97a702f39d7a977067989931663f5ec1454ec55f83ba4d54b582"
   },
   {
    "path": "LICENSE",
@@ -43,8 +43,8 @@
   },
   {
    "path": "LICENSING.md",
-   "bytes": 5581,
-   "sha256": "1822425b1dd99d442faae703330e6dca73f3ae7b5f3e6e685e1fbbce65cc98b1"
+   "bytes": 5942,
+   "sha256": "531e76d882f49c5a347b8e3032564920f8d9e3997331067386c88c5c24e98c5a"
   },
   {
    "path": "MIGRATION.md",
@@ -53,8 +53,8 @@
   },
   {
    "path": "NOTICE",
-   "bytes": 2872,
-   "sha256": "89c5e56f8d78b1d084515155ce6afbe4b47c940f8578e3de8db9c0f4e1b534da"
+   "bytes": 3167,
+   "sha256": "802bf2fccd3319680077da799f3c7b6bafcceccbd6700c7918b026faceca852e"
   },
   {
    "path": "PUBLIC_SAMPLE.md",
@@ -63,18 +63,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 16412,
-   "sha256": "fa4b7ae0a9f2b151e21be9b395c640b7ac9601b22f34f425a359fd58288cd7af"
+   "bytes": 16435,
+   "sha256": "3c40e787d0c1aaca803d8173a08105f36cd3e2f7598cf3c3bb272295c81c09b1"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 19209,
-   "sha256": "0584853827f70e21d1c2ac61cb61c02b1b84da8573d9de47936e4abb9722e946"
+   "bytes": 19288,
+   "sha256": "70894656d34f9078b2cab13073b3477ca059ab18afef297b7def00ee29c8da94"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 12635,
-   "sha256": "7994aed858c2dcf1361f5598a766cc38dc81b0b811e7b4c60709c555111b33c7"
+   "bytes": 12698,
+   "sha256": "ddc90ba98545b403b2752916ca4514fdc1df232ca8f60d0950759bcaf4a3cd66"
   },
   {
    "path": "RECOVERY.md",
@@ -138,8 +138,8 @@
   },
   {
    "path": "agent/build_profiles.js",
-   "bytes": 1367,
-   "sha256": "e8e201873d68ea71518bbe84b878d1e1d1544aad3bccd1acd1d265d59006acb4"
+   "bytes": 1415,
+   "sha256": "efe75bc4c0018539c4c15c19b296fc8b90357943536d4836d50839d917ca5152"
   },
   {
    "path": "agent/capture_framing.js",
@@ -213,8 +213,8 @@
   },
   {
    "path": "agent/operations.js",
-   "bytes": 56450,
-   "sha256": "c26ee83bf471f25e25a772facbea33c33e3e24f37ab33ffcd969e7386330c488"
+   "bytes": 56467,
+   "sha256": "7a93d670b02e94ca2ef6a24985f4f44a207510bcc947206673b62fde69dc83f9"
   },
   {
    "path": "agent/ordinary_extensions.js",
@@ -228,8 +228,8 @@
   },
   {
    "path": "agent/parameters.js",
-   "bytes": 84085,
-   "sha256": "dc941f7b4ebd30765ec77fff75e07e04c6ccd5ad4172a308972ccd5d6a074574"
+   "bytes": 90125,
+   "sha256": "03964de0bd63d818dd386b43fc3ffa8de848b05afae155c44b05e7fc542a8637"
   },
   {
    "path": "agent/photo_capture.js",
@@ -1557,6 +1557,11 @@
    "sha256": "a9243dc797e0224245bdde7d86aaee55a468021ee54f35ebbe28cb92c542f534"
   },
   {
+   "path": "tests/test_hair_path.py",
+   "bytes": 1936,
+   "sha256": "c66e7c0c0d4f12b1d4c16fd0828ca76b09a5923c8a6b1caa414caf7746b680ab"
+  },
+  {
    "path": "tests/test_height_persistence.py",
    "bytes": 2548,
    "sha256": "84f5a100c4b7f0170eaf9d75c8b70d3e75a4bd2201fc54ab8e71016c8dd0a0bf"
@@ -1883,8 +1888,8 @@
   },
   {
    "path": "tools/gen_tool_docs.py",
-   "bytes": 11509,
-   "sha256": "35ca71b807c411f6a043c18ad5b2c08384286e774679b21cccf9524662bccec3"
+   "bytes": 11529,
+   "sha256": "2f35025eef62b55e638202d3b731542dec530d14ca3d7dca80aaeaea1f9be3b8"
   },
   {
    "path": "tools/replay_makeup_recipe.py",
@@ -2338,8 +2343,8 @@
   },
   {
    "path": "vroid_mcp/runtime_hair.py",
-   "bytes": 10797,
-   "sha256": "da7874c315eaf972066642c4990d30353994ae2ee756751de0647a5cd7d9fe84"
+   "bytes": 14981,
+   "sha256": "661e8297dc194f28b9d8ba8a25467f41be53f31ec519998af8eeec7fc9e46f80"
   },
   {
    "path": "vroid_mcp/runtime_handle.py",
@@ -2378,8 +2383,8 @@
   },
   {
    "path": "vroid_mcp/server.py",
-   "bytes": 25336,
-   "sha256": "115a887fd40e006ac5a5174e294d5a16b1db558bbe91c494b2f5f90082dfdc65"
+   "bytes": 25414,
+   "sha256": "ad79171a8b63eae913ec2c56ebc7ccdc3cf1118a1d6235839b12fcc85d8f0007"
   },
   {
    "path": "vroid_mcp/silhouette.py",
@@ -2463,8 +2468,8 @@
   },
   {
    "path": "vroid_mcp/tools_hair.py",
-   "bytes": 13394,
-   "sha256": "20576a85c2cd30ba0da82d04baa608039d3ac03af04c09cfaa842560e3385371"
+   "bytes": 14888,
+   "sha256": "4d2eeec338555c4eb9ca3d7019d5244d3f63d36db14c438d2ef5c95d6491ee2d"
   },
   {
    "path": "vroid_mcp/tools_help.py",

@@ -1,8 +1,7 @@
 """Hair authoring tools, plus the read-only native API introspection helpers.
 
-Covers hand-drawn strand control points, shared strand materials, colour
-elements and the bone groups. Freehand pen input is not part of this surface:
-a strand is created through `edit_hair_structure` and then edited point by point.
+Covers brush strand creation and editing, shared strand materials, colour
+elements and hair bone groups.
 """
 
 from __future__ import annotations
@@ -17,6 +16,8 @@ CATEGORIES = ('HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', '
 ASSEMBLIES = Literal['VRoid.Studio', 'VRoidCore', 'VRoid.UI', 'UnityEngine.CoreModule', 'VRM10']
 FiniteFloat = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
+HairPathCategory = Literal['HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege']
+HairPathPoint = Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)]
 
 
 def register(ready_tool, runtime, lab, read, edit):
@@ -109,12 +110,35 @@ def register(ready_tool, runtime, lab, read, edit):
         add_procedural creates a procedural group, add_brush creates a hand-drawn
         brush group guide, and remove deletes the group or strand identified by
         node_id. Native history can undo it. Hand-drawn strand points are then edited
-        with move_hair_strand_point; there is no freehand pen input. Every group id
+        with move_hair_strand_point or created with draw_hair_strand. Every group id
         is returned so a freshly added node can be found from list_hair_nodes.
         """
         return await runtime.parameter_call('edit_hair_structure',
                                             {'expected_model': expected_model, 'category': category,
                                              'action': action, 'node_id': node_id}, True)
+
+    @ready_tool(annotations=edit, copy_only=True)
+    async def draw_hair_strand(
+        expected_model: str, category: HairPathCategory,
+        group_id: str = Field(min_length=1, max_length=512),
+        points: list[HairPathPoint] = Field(min_length=2, max_length=64),
+        normals: list[HairPathPoint] | None = Field(default=None, min_length=2, max_length=64),
+        width: FiniteFloat = Field(default=.06, ge=.01, le=.1),
+        thickness: FiniteFloat = Field(default=.03, ge=.01, le=.1),
+        name: str = Field(default='Strand', min_length=1, max_length=80),
+    ) -> dict:
+        """Draw one native brush strand through 2–64 root-first 3D control points.
+
+        Uses an existing brush group ID from list_hair_nodes, in that group's local
+        guide coordinates in metres. Apply a hair preset if the part is empty,
+        then use edit_hair_structure(add_brush) to add a guide if needed.
+        Omit normals for automatic orientation, or supply one unit XYZ vector per
+        point. Width and thickness are native scale values. Returns the new ID and
+        native control points after settling. One Undo removes the complete stroke.
+        Available in owned pixiv standalone 2.14/2.16 copies. Does not save.
+        """
+        return await runtime.draw_hair_strand(expected_model, category, group_id,
+                                              points, normals, width, thickness, name)
 
     @ready_tool(annotations=read)
     async def list_hair_strand_points(expected_model: str, category: str, node_id: str) -> dict:

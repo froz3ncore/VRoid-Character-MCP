@@ -50,6 +50,13 @@ Third-party components and data in this repository
    client_repl.py, vroid_mcp/local_comparison.py and the reference workflow
    in vroid_mcp/workflow.py.
 
+7. foxfire-games/VRoid-MCP
+   https://github.com/foxfire-games/VRoid-MCP
+   Reference revision: b867baa5564f419d8f99b197bd2d91b6f4347b9f.
+   Adapted native brush stroke sequence. Source LICENSE retains
+   Copyright (c) 2026 Karylcode under MIT.
+   See licenses/karylcode-upstream-20261023.txt.
+
 VRoid Studio, its assemblies and the VRM format are not distributed here.
 Character assets, textures and Blender files produced during development stay
 local and are excluded by .gitignore.

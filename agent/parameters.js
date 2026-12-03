@@ -1189,6 +1189,99 @@ globalThis.createParameterApi = H => {
                 return { model_token: m.token, frame: state.frame, groups };
             },
 
+            draw_hair_strand(args) {
+                if (ATTACHED) throw Error('OWNED_COPY_REQUIRED');
+                if (!nativeBuildProfile(VROID_ASSEMBLY_SHA256)?.hairPath)
+                    throw Error('HAIR_PATH_BUILD_UNSUPPORTED');
+                const {points, normals} = args;
+                const vector = v => Array.isArray(v) && v.length === 3 &&
+                    v.every(x => Number.isFinite(x) && Math.abs(x) <= 2);
+                if (!args.expected_model || !Array.isArray(points) || points.length < 2 ||
+                    points.length > 64 || !points.every(vector) || !Array.isArray(normals) ||
+                    normals.length !== points.length || !normals.every(vector) ||
+                    normals.some(n => Math.abs(Math.hypot(...n) - 1) > .001) ||
+                    points.some((v, i) => i && Math.hypot(...v.map((x, k) => x - points[i - 1][k])) < .00001))
+                    throw Error('INVALID_HAIR_PATH');
+                if (![args.width, args.thickness].every(v => Number.isFinite(v) && v >= .01 && v <= .1) ||
+                    typeof args.name !== 'string' || !args.name.trim() || args.name.length > 160 || args.name.includes('\0'))
+                    throw Error('INVALID_HAIR_STROKE_SETTINGS');
+                const m = model(args.expected_model);
+                const design = hairDesignEditor(m, args.category);
+                const nodes = hairNodeList(design);
+                const matches = nodes.filter(row => row.id === args.group_id && row.parent === null &&
+                    row.n.class.name === 'BrushHairGroupNodeViewModel');
+                if (matches.length !== 1) throw Error('EXACT_BRUSH_GROUP_REQUIRED');
+                const [group] = matches;
+                const before = new Set(nodes.map(row => row.id));
+
+                // Native stroke protocol adapted from foxfire-games b867baa (MIT).
+                const brushType = cls('VRoid.Studio', 'VRoid.Studio.HairEditor.DesignEditor.BrushMode.Model.BrushParameterModel');
+                const nameType = cls('VRoidCore.Protobuf', 'VRoidCore.Protobuf.LocalizedString');
+                const start = cls('VRoidCore', 'VRoidCore.Editing.History.Command.StrokeHairCommand');
+                const next = cls('VRoidCore', 'VRoidCore.Editing.History.Command.StrokeHairContinueCommand');
+                const startPoint = start.method('.ctor', 3).parameters[1].type;
+                const nextPoint = next.method('.ctor', 1).parameters[0].type;
+                if (!startPoint.class.isValueType || startPoint.class.valueTypeSize !== 32 ||
+                    nextPoint.name !== startPoint.name)
+                    throw Error('UNVERIFIED_HAIR_GUIDE_LAYOUT');
+                const guides = points.map((point, i) => {
+                    const buffer = Memory.alloc(32);
+                    [...point, ...normals[i], 0, 0].forEach((x, j) => buffer.add(j * 4).writeFloat(x));
+                    return buffer;
+                });
+                const held = [];
+                const hold = obj => {
+                    if (obj.handle.isNull()) throw Error('NULL_NATIVE_HAIR_OBJECT');
+                    held.push(retain(obj));
+                    return obj;
+                };
+                const commands = [];
+                let attempted = 0;
+                let completed = 0;
+                try {
+                    const path = hold(hairPath(group, 'group'));
+                    const brush = hold(brushType.alloc());
+                    invokeManaged(brush, '.ctor');
+                    for (const [key, value] of [['WidthScale', args.width], ['ThicknessScale', args.thickness]]) {
+                        const buffer = Memory.alloc(8);
+                        buffer.writeU8(1);
+                        buffer.add(4).writeFloat(value);
+                        invokeManaged(brush, 'set_' + key, [buffer]);
+                    }
+                    const parameter = hold(invokeManaged(brush, 'CreateStrokeHairParameter', [path.handle]));
+                    const name = hold(nameType.alloc());
+                    invokeManaged(name, '.ctor');
+                    const label = hold(Il2Cpp.string(args.name));
+                    invokeManaged(name, 'set_UserDefinedString', [label.handle]);
+                    // Construct everything before the first history mutation.
+                    for (let i = 0; i < guides.length; i++) {
+                        const command = hold((i ? next : start).alloc());
+                        invokeManaged(command, '.ctor', i ? [guides[i]] : [parameter.handle, guides[i], name.handle]);
+                        commands.push(command);
+                    }
+                    for (const command of commands) {
+                        attempted++;
+                        invokeManaged(m.context, 'ExecuteSyncCommand', [command.handle]);
+                        completed++;
+                    }
+                    invokeManaged(m.context, 'FlushPendingHistory', [boxArgument('bool', false)]);
+                    invokeManaged(design, 'UpdateLists');
+                    const after = hairNodeList(design);
+                    const added = after.filter(row => !before.has(row.id));
+                    if (added.length !== 1 || after.length !== nodes.length + 1 ||
+                        added[0].parent !== group.id || added[0].n.class.name !== 'BrushHairStrandNodeViewModel')
+                        throw Error('STRAND_IDENTITY_READBACK_MISMATCH');
+                    return {ok: true, model_token: m.token, frame: state.frame,
+                        strand_id: added[0].id, group_id: group.id, native_commands: completed};
+                } catch (error) {
+                    if (!attempted) throw error;
+                    return {ok: false, uncertain: true, model_token: m.token, group_id: group.id,
+                        attempted_commands: attempted, native_commands: completed, error: String(error)};
+                } finally {
+                    held.reverse().forEach(handle => handle.free());
+                }
+            },
+
             list_hair_strand_points(args) {
                 const m = model(args.expected_model);
                 const { n } = findHairNode(m, args.category, args.node_id);

@@ -49,7 +49,7 @@ DOMAINS = [
                                     'build_preset_thumbnails', 'preset_thumbnail', 'get_preset_framing',
                                     'set_preset_framing', 'reset_preset_framing']),
     ('Hair authoring', ['list_hair_nodes', 'list_hair_bone_groups', 'generate_hair_bones', 'edit_hair_structure',
-                        'list_hair_strand_points', 'move_hair_strand_point', 'duplicate_hair_strand',
+                        'draw_hair_strand', 'list_hair_strand_points', 'move_hair_strand_point', 'duplicate_hair_strand',
                         'list_hair_color_elements', 'set_hair_color', 'list_hair_materials', 'set_hair_material',
                         'list_hair_groups', 'set_procedural_hair', 'scale_brush_hair', 'clone_brush_hair',
                         'inspect_hair_materials', 'set_hair_material_color', 'begin_hair_edit']),

@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 157,
- "toolset_hash": "sha256:1b915b574b30020415d1ae99ed58b2190b92fc96f19be11025a48a1e30f5d77c",
+ "tool_count": 158,
+ "toolset_hash": "sha256:def1f1d25d98948212757a5ef89afbbfacb5e1a4df484797aa9d1cfce550d1b8",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -286,6 +286,24 @@
   "detach_open_vroid": {
    "parameters": [],
    "required": []
+  },
+  "draw_hair_strand": {
+   "parameters": [
+    "category",
+    "expected_model",
+    "group_id",
+    "name",
+    "normals",
+    "points",
+    "thickness",
+    "width"
+   ],
+   "required": [
+    "category",
+    "expected_model",
+    "group_id",
+    "points"
+   ]
   },
   "duplicate_hair_strand": {
    "parameters": [

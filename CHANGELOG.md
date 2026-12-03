@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 3D hair paths
+
+- `draw_hair_strand` adds a strand to an existing brush group from 2–64 local 3D points in supported standalone copies. It can orient the strand automatically or use supplied unit normals. It reads back the native points, groups the stroke into one Undo step, and stops on uncertain history. The native stroke sequence is adapted from foxfire-games `b867baa`.
+
 ## Unreleased — body paint
 
 - Added BodySkin UV masks, clipped marks, PNG decals, seeded freckles, moles, and a Foot-only toenail inspection/color path. Shared UV is reported and is not treated as independent left/right edits. Toenails that are not isolated caps are refused instead of guessed. Fingernails stay on `export_nail_uv_map`. New pixels are one native layer; the model is not saved and caller PNGs are not rewritten. See BODY_PAINT.md for the flow and acceptance boundaries.
