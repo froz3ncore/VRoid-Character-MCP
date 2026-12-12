@@ -62,8 +62,9 @@ def register(ready_tool, runtime, lab, read, edit):
     async def apply_custom_item(expected_model: str, filename: str) -> dict:
         """Apply a validated current-format file matching an already registered closet item.
 
-        Copy paths stay in the lab input policy; attached paths may be absolute.
-        A project copy needs exact byte/metadata identity with the registered file.
+        In a copy, use a matching lab/saves filename or the exact registered path
+        returned by import_custom_item or list_parts. Attached paths may be absolute
+        and must match the registered file by bytes and metadata.
         No registry entries or profile files are created. Native load/deserialization
         and identity checks precede selection. Native in-memory normalization
         must preserve root/type/resource/revision; source bytes are never rewritten.

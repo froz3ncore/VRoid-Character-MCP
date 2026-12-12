@@ -2,9 +2,9 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 507,
- "total_bytes": 3671842,
- "tool_count": 158,
- "toolset_hash": "sha256:def1f1d25d98948212757a5ef89afbbfacb5e1a4df484797aa9d1cfce550d1b8",
+ "total_bytes": 3687115,
+ "tool_count": 160,
+ "toolset_hash": "sha256:62a5493a214c4af22a77ecbab807911a2d66281188a2e99871237fb0ae026399",
  "files": [
   {
    "path": ".github/workflows/checks.yml",
@@ -33,8 +33,8 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 22641,
-   "sha256": "98a6c8c4521b97a702f39d7a977067989931663f5ec1454ec55f83ba4d54b582"
+   "bytes": 23245,
+   "sha256": "7937384b19ff464c3f870fe4fc40d4cf7c129a0f4aeb184b43c9eba93bdef529"
   },
   {
    "path": "LICENSE",
@@ -63,18 +63,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 16435,
-   "sha256": "3c40e787d0c1aaca803d8173a08105f36cd3e2f7598cf3c3bb272295c81c09b1"
+   "bytes": 16854,
+   "sha256": "b0d4706fb4e793e966dd21dd8d57a61e074e0a539ecb10c468c354f57aeb9374"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 19288,
-   "sha256": "70894656d34f9078b2cab13073b3477ca059ab18afef297b7def00ee29c8da94"
+   "bytes": 19732,
+   "sha256": "1f97ff107c46d994d40b784811ffd9c636272f4c735f023c761ba9a50579d310"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 12698,
-   "sha256": "ddc90ba98545b403b2752916ca4514fdc1df232ca8f60d0950759bcaf4a3cd66"
+   "bytes": 13139,
+   "sha256": "29fa92d62dc0bc0d65db6effbe1500a404f6b8e80f5f633de56547d08d60033b"
   },
   {
    "path": "RECOVERY.md",
@@ -213,13 +213,13 @@
   },
   {
    "path": "agent/operations.js",
-   "bytes": 56467,
-   "sha256": "7a93d670b02e94ca2ef6a24985f4f44a207510bcc947206673b62fde69dc83f9"
+   "bytes": 56516,
+   "sha256": "9851fb9ff3b97499fbfde3f1ff3ade66fc93aa4bdea51f18f3aed9535ac30f22"
   },
   {
    "path": "agent/ordinary_extensions.js",
-   "bytes": 14112,
-   "sha256": "4e8bbbb2ca46677d843c94591d83b21b50b28c65a70b00adf304fd38de4a38dd"
+   "bytes": 17627,
+   "sha256": "cb9a64923953ba0f52f325a58c7bb2ee7dba922b8fc29976ab1c9b74ffa6fcae"
   },
   {
    "path": "agent/parameter_semantics.js",
@@ -1998,8 +1998,8 @@
   },
   {
    "path": "vroid_mcp/custom_item_file.py",
-   "bytes": 10318,
-   "sha256": "f5c5138923ecae78902d82295c44b5f210652a804915336278fd279b700e8d86"
+   "bytes": 12261,
+   "sha256": "2c792b601ae4699b790c4e44ec4c8b2994a8e8a188f20962bc5d4db9fd5e5633"
   },
   {
    "path": "vroid_mcp/data/capture_framing/LICENSE",
@@ -2338,8 +2338,8 @@
   },
   {
    "path": "vroid_mcp/runtime_groups.py",
-   "bytes": 16129,
-   "sha256": "99651704436223893e88e2ac53c9b8d31ce811b8f76485a2f6a39b47bb5ca6a2"
+   "bytes": 16769,
+   "sha256": "9c8cd0478dfc109c203b2561fa7591c8c7278c1b1237fd919f2d043585a84b7a"
   },
   {
    "path": "vroid_mcp/runtime_hair.py",
@@ -2353,8 +2353,8 @@
   },
   {
    "path": "vroid_mcp/runtime_ordinary.py",
-   "bytes": 16910,
-   "sha256": "8fcb4627b747815522bb99babfb2541e5afbf2ebdc507d62ec2810d2571d3390"
+   "bytes": 22742,
+   "sha256": "64ca4392c8ab9e2b5872e0616b96ede4914ac4269fefb4cf1012c280bfc6e212"
   },
   {
    "path": "vroid_mcp/runtime_preview.py",
@@ -2463,8 +2463,8 @@
   },
   {
    "path": "vroid_mcp/tools_groups.py",
-   "bytes": 4915,
-   "sha256": "bb541b175250959217b37f345218a3383ae62be4af3d6170c38c8742f7a440f8"
+   "bytes": 4983,
+   "sha256": "2439ffea44f28eb69449a39a89f655e5bd7087433421aef78a61480e158f2ba5"
   },
   {
    "path": "vroid_mcp/tools_hair.py",
@@ -2478,8 +2478,8 @@
   },
   {
    "path": "vroid_mcp/tools_ordinary.py",
-   "bytes": 4128,
-   "sha256": "0354adc4677007fe01288c8ae6fc65e6a5713cea6d1d2bb71291dc2e7425514f"
+   "bytes": 5446,
+   "sha256": "6f270643eae94937509a92c3bd909bf9b161fa4c2db7bba08d97b3b355f20ed9"
   },
   {
    "path": "vroid_mcp/tools_parameters.py",

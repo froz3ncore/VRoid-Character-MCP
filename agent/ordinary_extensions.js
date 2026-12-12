@@ -43,6 +43,53 @@ function createOrdinaryExtensions({model, cls, core, text, invokeManaged, retain
             .invoke(registry,m.context,meta,Il2Cpp.string(args.part_id),false,NULL,NULL,thumbnail);
         return {requested:true,frame:state.frame};
     }
+    const importSuccessDialog = 'VRoid.Studio.EditRootScreen.ImportCustomItemDialog.ViewModel.ImportCustomItemDialogViewModel';
+    let pendingImport = null;
+    function customItemImportBegin(args) {
+        if (ATTACHED) throw Error('CUSTOM_ITEM_EXCHANGE_COPY_ONLY');
+        const m = model(args.expected_model);
+        const bus = m.main.method('get_GlobalBus').invoke();
+        const screen = bus.method('get_ScreenNavigation').invoke().method('get_ActiveScreen').invoke();
+        if (screen.handle.isNull() || screen.class.type.name !== 'VRoid.Studio.EditRootScreen.ViewModel')
+            return {model_token:m.token, rejected:'ORDINARY_EDIT_SCREEN_REQUIRED'};
+        const provider = m.main.method('get_DialogProviderViewModel').invoke();
+        if (pendingImport || !provider.method('get_Dialog').invoke().handle.isNull()
+                || !provider.method('get_ActiveNotificationDialog').invoke().handle.isNull())
+            return {model_token:m.token, rejected:'CUSTOM_ITEM_IMPORT_EDITOR_BUSY'};
+        const registry = m.root.field('_customItemRegistry').value;
+        const allowed = registry.method('get_CustomizableTransferableGroupTypes').invoke();
+        if (!allowed.method('Contains').invoke(Il2Cpp.string(args.group_type)))
+            return {model_token:m.token, rejected:'CUSTOM_ITEM_GROUP_NOT_CUSTOMIZABLE'};
+        // VRoid owns registration, including conversion to the current build.
+        // Keep the real task and its inputs alive until the result is observed.
+        const path = Il2Cpp.string(args.path);
+        const request = {token:m.token, provider, handles:[registry,bus,m.context,provider,path].map(retain)};
+        pendingImport = request;
+        request.task = invokeManaged(registry, 'ImportCustomItemByTransferableType',
+            [bus.handle, path.handle, m.context.handle, NULL]);
+        request.handles.push(retain(request.task));
+        return {model_token:m.token, frame:state.frame};
+    }
+    function customItemImportPoll(args) {
+        if (ATTACHED) throw Error('CUSTOM_ITEM_EXCHANGE_COPY_ONLY');
+        const m = model(args.expected_model), request = pendingImport;
+        if (!request || request.token !== m.token) throw Error('CUSTOM_ITEM_IMPORT_REQUEST_MISSING');
+        const {task, provider} = request;
+        if (!task.method('get_IsCompleted').invoke()) return {model_token:m.token, completed:false};
+        const faulted = task.method('get_IsFaulted').invoke(), cancelled = task.method('get_IsCanceled').invoke();
+        const error = faulted ? text(task.method('get_Exception').invoke().method('ToString').invoke()) : null;
+        const dialog = provider.method('get_Dialog').invoke();
+        const dialogType = dialog.handle.isNull() ? null : dialog.class.type.name;
+        // A successful import opens this modal. Dismiss it without invoking its
+        // optional apply action. Wear now uses our tracked native selection.
+        if (!faulted && !cancelled && !dialogType) return {model_token:m.token, completed:false};
+        const dismissed = !faulted && !cancelled && dialogType === importSuccessDialog;
+        if (dismissed) invokeManaged(provider, 'Dismiss');
+        for (const handle of request.handles) handle.free();
+        pendingImport = null;
+        return {model_token:m.token, completed:true, faulted, cancelled, error,
+            success_dialog_dismissed:dismissed, dialog_type:dialogType};
+    }
     function listParts(args) {
         if(!args.expected_model)throw Error('EXPECTED_MODEL_REQUIRED');
         // Every active transferable group: what the model is built from, by native id and resource.
@@ -164,6 +211,7 @@ function createOrdinaryExtensions({model, cls, core, text, invokeManaged, retain
     }
     const nativeVrm=createVrmExportApi({model,text,invokeManaged,retain,metadata:vrmMeta});
     return {managedCallbacks, nativeVrm, operations:{list_parts:listParts, replace_part:replacePart,
+        custom_item_import_begin:customItemImportBegin, custom_item_import_poll:customItemImportPoll,
         custom_item_state:customItemState, save_custom_item:saveCustomItem,
         preserve_attached_unsaved(args) {
             if(!ATTACHED)throw Error('ATTACHED_ONLY');

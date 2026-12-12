@@ -35,6 +35,29 @@ def register(ready_tool, runtime, lab, read, edit):
         """
         return await runtime.save_custom_items(expected_model, types)
 
+    @ready_tool(annotations=edit, copy_only=True)
+    async def import_custom_item(expected_model: str, filename: str,
+                                 wear: Literal['later', 'now'] = 'later') -> dict:
+        """Register an external .vroidcustomitem in the disposable VRoid closet.
+
+        Put the file in lab/saves and pass its plain filename. Wear later leaves
+        the model unchanged. Pass the returned registered_item.path to
+        apply_custom_item when ready, or set wear='now' for immediate selection.
+        Import and selection are separate native operations. If selection
+        fails after registration, the registered item remains in the closet.
+        """
+        return await runtime.import_custom_item(expected_model, filename, wear)
+
+    @ready_tool(annotations=edit, copy_only=True)
+    async def export_custom_item(expected_model: str, item_path: str, filename: str) -> dict:
+        """Copy the exact stored .vroidcustomitem for a live closet registration.
+
+        Use registered_item.path or a custom_items path from list_parts.
+        Pass a new .vroidcustomitem filename for lab/saves. Worn and unworn
+        items are accepted. To capture unsaved edits, first use save_custom_items.
+        """
+        return await runtime.export_custom_item(expected_model, item_path, filename)
+
     @ready_tool(annotations=edit)
     async def export_vrm(expected_model: str, filename: str, version: Literal[0, 1] = 1,
                          title: str | None = None, author: str | None = None,

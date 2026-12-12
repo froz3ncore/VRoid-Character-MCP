@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — custom item exchange
+
+- In standalone copies, `import_custom_item` registers an external `.vroidcustomitem` through VRoid and optionally wears it. `apply_custom_item` also accepts an exact registered path in that copy. `export_custom_item` copies the saved registration to a new file, including unworn items.
+- The native import entry point and success dialog were identified using [brainrom/vroid-studio-mcp v1.1.0](https://github.com/brainrom/vroid-studio-mcp/releases/tag/v1.1.0) as a reference. This implementation uses the existing bridge, task tracking and registered selection.
+
 ## Unreleased — 3D hair paths
 
 - `draw_hair_strand` adds a strand to an existing brush group from 2–64 local 3D points in supported standalone copies. It can orient the strand automatically or use supplied unit normals. It reads back the native points, groups the stroke into one Undo step, and stops on uncertain history. The native stroke sequence is adapted from foxfire-games `b867baa`.

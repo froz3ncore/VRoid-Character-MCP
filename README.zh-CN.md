@@ -18,7 +18,9 @@ Windows · VRoid Studio 2.14.0 / 已签名独立版 2.16.0 · 0.5.0.dev0 开发�
 
 当前为 **0.5.0.dev0 开发快照**（npm 对应 `0.5.0-dev.0`），未发布新的稳定版。此 fork 的 [mcjo79 迁移对照表](MIGRATION.md)逐项列出 53 个源工具的去向、已验证的行为和限制。下文的原生测试是上游基线的历史记录；迁移功能的实机操作、保存重开、导出和画面效果须在兼容的独立副本中按[实机验收清单](docs/superpowers/native-migration-acceptance.md)分别验证。
 
-当前提供 [158 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、[按 3D 路径绘制发束](tools/TOOLS.md#draw_hair_strand)、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
+当前提供 [160 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、[按 3D 路径绘制发束](tools/TOOLS.md#draw_hair_strand)、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
+
+在隔离副本中，把 `.vroidcustomitem` 放进 `lab/saves`，用文件名调用 [`import_custom_item`](tools/TOOLS.md#import_custom_item) 登记。选择 `wear="now"` 立即穿戴，或选择 `wear="later"`，之后把返回的 `registered_item.path` 传给 `apply_custom_item`。[`export_custom_item`](tools/TOOLS.md#export_custom_item) 将衣柜中保存的物品复制为 `lab/saves` 下的新文件，支持导出未穿戴的物品。
 
 连接 MCP 后，可以先用 `get_preset_framing` 传入 `{"category":"Clothing/Tops"}` 查看上衣的默认取景，无需启动 VRoid。`search_preset_cache` 查的是本地目录，第一次在兼容副本中执行 `sync_preset_cache` 前查不到条目是正常的。同槽服装可用 `list_clothing_templates` 和 `add_clothing_template` 从内向外叠层；`capture_review` 的 `include_images=false` 只返回本地路径。
 

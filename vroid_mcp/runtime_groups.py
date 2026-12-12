@@ -4,7 +4,8 @@ from contextlib import nullcontext
 from pathlib import Path
 import time
 
-from .custom_item_file import catalog_registration, inspect_custom_item, resolve_registered, pinned_application, physical_generation
+from .custom_item_file import (catalog_registration, exact_registration, inspect_custom_item,
+                               resolve_registered, pinned_application, physical_generation)
 from .preset_catalog import PresetCatalog
 from .file_paths import file_input
 from .exception_notes import add_exception_note
@@ -139,11 +140,19 @@ class GroupTools:
 
     async def _apply_custom_item_unlocked(self, expected_model, filename, *, catalog_row=None):
         profile = None if self.mode == 'attached' else self.lab / 'profile'
-        if catalog_row is None:
+        exact_path = catalog_row is None and profile is not None and Path(filename).is_absolute()
+        if catalog_row is None and not exact_path:
             path = file_input(self.lab, filename, ('.vroidcustomitem',), attached=self.mode == 'attached')
             info = inspect_custom_item(path, registered_generation=physical_generation(path))
         snapshot = await self._group_read('custom_item_state', expected_model)
-        if catalog_row is None:
+        if exact_path:
+            row, generation = exact_registration(snapshot, filename, profile)
+            path = registered_path = Path(row['path'])
+            info = inspect_custom_item(path, registered_generation=generation)
+            if (info['metadata']['rootTransferableGroupId'] != row['id']
+                    or info['metadata']['rootTransferableGroupTypeId'] != row['group_type']):
+                raise ValueError('CUSTOM_ITEM_METADATA_MISMATCH')
+        elif catalog_row is None:
             row, generation = resolve_registered(info, snapshot, profile)
             registered_path = Path(row['path'])
         else:

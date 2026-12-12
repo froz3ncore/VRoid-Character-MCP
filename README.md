@@ -8,7 +8,9 @@ parameters, textures and local makeup, hair authoring, Dress-up assembly and
 VRM export — with no mouse automation, no OCR and no screen scraping.
 
 Status: **0.5.0.dev0 development snapshot** (npm: `0.5.0-dev.0`), with no new stable release or tag.
-This tree exposes [158 tools](tools/TOOLS.md), including all 103 baseline interfaces, the mcjo79 migration, clothing-template tools, body paint and [3D-path strand drawing](tools/TOOLS.md#draw_hair_strand). See [BODY_PAINT.md](BODY_PAINT.md). The [migration matrix](MIGRATION.md) maps each of the 53 source tools to its public entry points.
+This tree exposes [160 tools](tools/TOOLS.md), including all 103 baseline interfaces, the mcjo79 migration, clothing-template tools, body paint and [3D-path strand drawing](tools/TOOLS.md#draw_hair_strand). See [BODY_PAINT.md](BODY_PAINT.md). The [migration matrix](MIGRATION.md) maps each of the 53 source tools to its public entry points.
+
+In an isolated copy, place a `.vroidcustomitem` in `lab/saves` and pass its filename to [`import_custom_item`](tools/TOOLS.md#import_custom_item). Use `wear="now"` to wear it immediately, or use `wear="later"` and pass the returned `registered_item.path` to `apply_custom_item` when ready. [`export_custom_item`](tools/TOOLS.md#export_custom_item) copies the stored item, worn or unworn, to a new file in `lab/saves`.
 It distinguishes implemented operations, offline tests and remaining limits. Earlier native runs cover the upstream baseline;
 the migrated operations still need [native, save/reopen, export and visual checks](docs/superpowers/native-migration-acceptance.md) on a physical lab copy under an eligible Windows test profile.
 Character art and sitting-skirt fit remain separate work. See [SCOPE.md](SCOPE.md).

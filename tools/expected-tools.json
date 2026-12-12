@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 158,
- "toolset_hash": "sha256:def1f1d25d98948212757a5ef89afbbfacb5e1a4df484797aa9d1cfce550d1b8",
+ "tool_count": 160,
+ "toolset_hash": "sha256:62a5493a214c4af22a77ecbab807911a2d66281188a2e99871237fb0ae026399",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -389,6 +389,18 @@
     "region_id"
    ]
   },
+  "export_custom_item": {
+   "parameters": [
+    "expected_model",
+    "filename",
+    "item_path"
+   ],
+   "required": [
+    "expected_model",
+    "filename",
+    "item_path"
+   ]
+  },
   "export_makeup_region_mask": {
    "parameters": [
     "alpha_threshold",
@@ -560,6 +572,17 @@
     "clip_id",
     "expected_wear",
     "seconds"
+   ]
+  },
+  "import_custom_item": {
+   "parameters": [
+    "expected_model",
+    "filename",
+    "wear"
+   ],
+   "required": [
+    "expected_model",
+    "filename"
    ]
   },
   "import_texture_layer": {

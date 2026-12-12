@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+from shutil import copyfileobj
 import stat
+from tempfile import NamedTemporaryFile
 import zipfile
 
 from .wear_paths import _filename, _physical, physical_directory
@@ -62,6 +64,43 @@ def registered_generation(row, root, counts):
     if not path.is_absolute() or '..' in path.parts or not path.is_relative_to(root):
         raise ValueError('CUSTOM_ITEM_PATH_OUTSIDE_REGISTRY_OR_PROFILE')
     return physical_generation(path)
+
+
+def exact_registration(snapshot, item_path, profile):
+    rows = snapshot['files']
+    matches = [row for row in rows if row.get('path') == item_path]
+    if len(matches) != 1:
+        raise ValueError('CUSTOM_ITEM_UNREGISTERED_OR_AMBIGUOUS')
+    row = matches[0]
+    root = registry_root(snapshot.get('base_path'), profile)
+    return row, registered_generation(row, root, registration_counts(rows))
+
+
+def export_registered_file(source, generation, destination, row):
+    """Publish a verified byte-for-byte copy without replacing a destination."""
+    with physical_directory(source.parent), pinned_file(source), physical_directory(destination.parent):
+        info = inspect_custom_item(source, registered_generation=generation)
+        if (info['metadata']['rootTransferableGroupId'] != row['id']
+                or info['metadata']['rootTransferableGroupTypeId'] != row['group_type']):
+            raise ValueError('CUSTOM_ITEM_METADATA_MISMATCH')
+        staging = None
+        try:
+            with NamedTemporaryFile(dir=destination.parent, prefix='.custom-item-', suffix='.vroidcustomitem',
+                                    delete=False) as stream:
+                staging = Path(stream.name)
+                with source.open('rb') as original:
+                    copyfileobj(original, stream, 1024 * 1024)
+            copied = inspect_custom_item(staging, registered_generation=physical_generation(staging))
+            if copied['sha256'] != info['sha256']:
+                raise RuntimeError('CUSTOM_ITEM_EXPORT_BYTES_CHANGED')
+            if os.name == 'nt':
+                staging.rename(destination)  # Windows rename refuses replacement.
+            else:
+                os.link(staging, destination)
+        finally:
+            if staging is not None:
+                staging.unlink(missing_ok=True)
+    return {**info, 'path': str(destination)}
 
 
 def physical_generation(path):

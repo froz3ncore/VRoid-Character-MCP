@@ -10,7 +10,9 @@ import uuid
 import pathlib
 import zipfile
 
-from .wear_paths import wear_destination
+from .wear_paths import physical_directory, wear_destination, wear_input
+from .custom_item_file import (exact_registration, export_registered_file, inspect_custom_item,
+                               physical_generation, pinned_application, registry_root)
 from .vrm_options import validate_options
 from .vrm_export import validate_vrm
 
@@ -24,6 +26,88 @@ def check_vrm_container(path, version):
 
 
 class OrdinaryTools:
+    async def import_custom_item(self, expected_model, filename, wear='later'):
+        if self.mode != 'copy':
+            raise RuntimeError('CUSTOM_ITEM_EXCHANGE_COPY_ONLY')
+        if wear not in ('now', 'later'):
+            raise ValueError('wear must be now or later')
+        async with self.lock:
+            await self._settled_for(expected_model)
+            source = wear_input(self.lab, filename, ('.vroidcustomitem',))
+            profile = self.lab / 'profile'
+            snapshot = await self._group_read('custom_item_state', expected_model)
+            root = registry_root(snapshot['base_path'], profile)
+            known = {item['path'] for item in snapshot['files']}
+            known.update(str(path) for path in root.rglob('*.vroidcustomitem'))
+            before = await self._group_read('list_parts', expected_model)
+            with physical_directory(source.parent), pinned_application(self, source):
+                info = inspect_custom_item(source, registered_generation=physical_generation(source))
+                group_type = info['metadata']['rootTransferableGroupTypeId']
+                may_have_dispatched = True
+                confirmed = False
+                try:
+                    dispatch = await self._group_read('custom_item_import_begin', expected_model,
+                                                      path=str(source), group_type=group_type)
+                    if dispatch.get('rejected'):
+                        may_have_dispatched = False
+                        raise ValueError(dispatch['rejected'])
+                    deadline = time.monotonic() + 30
+                    completion = {'completed': False}
+                    while True:
+                        if not completion['completed']:
+                            completion = await self._group_read('custom_item_import_poll', expected_model)
+                        if completion['completed'] and not completion['success_dialog_dismissed']:
+                            raise RuntimeError('CUSTOM_ITEM_NATIVE_IMPORT_FAILED: ' + str(completion))
+                        if completion['completed']:
+                            current = await self._group_read('custom_item_state', expected_model)
+                            if current['base_path'] != snapshot['base_path']:
+                                raise RuntimeError('CUSTOM_ITEM_PROFILE_CHANGED')
+                            added = [item for item in current['files'] if item['path'] not in known]
+                            if len(added) > 1:
+                                raise RuntimeError('CUSTOM_ITEM_IMPORT_AMBIGUOUS')
+                            if added:
+                                row, generation = exact_registration(current, added[0]['path'], profile)
+                                checked = inspect_custom_item(row['path'], registered_generation=generation)
+                                if (row['id'] != info['metadata']['rootTransferableGroupId']
+                                        or row['id'] != checked['metadata']['rootTransferableGroupId']
+                                        or row['group_type'] != group_type
+                                        or group_type != checked['metadata']['rootTransferableGroupTypeId']):
+                                    raise RuntimeError('CUSTOM_ITEM_METADATA_MISMATCH')
+                                break
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError('CUSTOM_ITEM_IMPORT_UNCONFIRMED: inspect the lab closet before retrying')
+                        await asyncio.sleep(.1)
+                    await self._settled_for(expected_model, dispatch['frame'])
+                    after = await self._group_read('list_parts', expected_model)
+                    current = await self._group_read('custom_item_state', expected_model)
+                    if (before != after or snapshot['unsaved'] != current['unsaved']
+                            or snapshot['source_file_path'] != current['source_file_path']):
+                        raise RuntimeError('CUSTOM_ITEM_REGISTRATION_CHANGED_MODEL')
+                    confirmed = True
+                finally:
+                    if may_have_dispatched and not confirmed:
+                        self.uncertain = True
+            application = None
+            if wear == 'now':
+                try:
+                    application = await self._apply_custom_item_unlocked(expected_model, row['path'])
+                except Exception as error:
+                    raise RuntimeError(f'CUSTOM_ITEM_REGISTERED_BUT_WEAR_FAILED ({row["path"]}): {error}') from error
+            return dict(model_token=expected_model, registered_item=row, applied=application is not None,
+                        application=application, input_sha256=info['sha256'], registered_sha256=checked['sha256'])
+
+    async def export_custom_item(self, expected_model, item_path, filename):
+        if self.mode != 'copy':
+            raise RuntimeError('CUSTOM_ITEM_EXCHANGE_COPY_ONLY')
+        async with self.lock:
+            await self._settled_for(expected_model)
+            snapshot = await self._group_read('custom_item_state', expected_model)
+            row, generation = exact_registration(snapshot, item_path, self.lab / 'profile')
+            destination = wear_destination(self.lab, filename, '.vroidcustomitem')
+            info = export_registered_file(pathlib.Path(row['path']), generation, destination, row)
+            return dict(model_token=expected_model, registered_item=row,
+                        path=info['path'], bytes=info['bytes'], sha256=info['sha256'])
+
     async def _require_live_model(self, token):
         if not isinstance(token, str) or not token:
             raise ValueError('EXPECTED_MODEL_REQUIRED: pass a fresh model_token')

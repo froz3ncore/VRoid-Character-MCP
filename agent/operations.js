@@ -946,7 +946,7 @@ globalThis.vroid = (() => {
         + 'edit_hair_structure|draw_hair_strand|edit_accessories|generate_hair_bones|move_hair_strand_point|'
         + 'duplicate_hair_strand|scale_brush_hair|clone_brush_hair|set_procedural_hair|set_hair_material|set_hair_color|set_texture_layer_state|rename_texture_layer|delete_texture_layer|reorder_texture_layers|set_texture_layer_blend|'
         + 'open_texture_editor|close_texture_editor|import_texture_layer|begin_clothing_edit|begin_hair_edit|replace_texture_layer|set_hair_material_color|save_as|undo|redo|'
-        + 'preview_expression|set_group_parameters|remove_group|apply_registered_custom_item|apply_preserving_preset|restore_preset_materials|replace_part|replace_with_file|replace_with_new_character|save_character|associate_character_file|save_custom_item|preserve_attached_unsaved|enter_vrm_export)$');
+        + 'preview_expression|set_group_parameters|remove_group|apply_registered_custom_item|apply_preserving_preset|restore_preset_materials|replace_part|replace_with_file|replace_with_new_character|save_character|associate_character_file|save_custom_item|custom_item_import_begin|custom_item_import_poll|preserve_attached_unsaved|enter_vrm_export)$');
     const TEXTURE_OPERATION = new RegExp('^(list_texture_|export_texture_|export_renderer_texture|'
         + 'inspect_texture_|capture_texture_|open_texture_|close_texture_|import_texture_|begin_clothing_edit|begin_hair_edit|replace_texture_layer|set_hair_material_color|inspect_hair_materials|'
         + 'list_clothing_templates|add_clothing_template|clothing_template_state)');
