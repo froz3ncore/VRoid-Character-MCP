@@ -3,6 +3,8 @@
 # mcp        - stdio server transport
 frida==17.16.0
 mcp==1.30.0
+numpy>=1.24,<3
+pillow>=10,<14
 
 # Development only
 pytest>=8

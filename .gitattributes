@@ -8,6 +8,8 @@ vroid_mcp/data/** -text
 # Generated manifests record hashes; keep them byte-stable as well.
 pipeline/source-manifest.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
 pipeline/source-snapshot.json -text
+tools/expected-tools.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+tools/TOOLS.md -text whitespace=trailing-space,space-before-tab,cr-at-eol
 
 # Shell and PowerShell scripts stay LF so a Linux checkout can run them.
 *.sh text eol=lf

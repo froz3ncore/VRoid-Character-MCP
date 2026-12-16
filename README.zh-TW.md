@@ -14,7 +14,9 @@ managed API 操作角色參數、貼圖與局部妝造、髮束、換裝組裝�
 此 fork 的 [mcjo79 遷移對照表](MIGRATION.md)逐項列出 53 個來源工具的對應功能、測試與限制。既有原生測試是上游基線的歷史紀錄；遷移功能的實機操作、儲存後重開、匯出及畫面效果，仍須在相容的獨立副本中按[實機驗收清單](docs/superpowers/native-migration-acceptance.md)分別驗證。
 角色美術是另一條工作線。範圍見 [SCOPE.md](SCOPE.md)。
 
-目前提供 [160 個工具](tools/TOOLS.md)，保留遷移前的 103 個介面，並增加服裝模板、[按 3D 路徑繪製髮束](tools/TOOLS.md#draw_hair_strand)、身體彩繪、雀斑、痣和足甲上色。範圍見 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接受 `{"topic":"migration","language":"zh"}`，可離線查閱對照表。從 `return_to_main_menu` 取得 `menu_token`，以 `expected_menu` 傳給 `create_from_menu` 或 `open_from_menu` 即可在同一程序繼續操作。
+目前提供 [167 個工具](tools/TOOLS.md)，保留遷移前的 103 個介面，並增加服裝模板、[按 3D 路徑繪製髮束](tools/TOOLS.md#draw_hair_strand)、身體彩繪、雀斑、痣和足甲上色。範圍見 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接受 `{"topic":"migration","language":"zh"}`，可離線查閱對照表。從 `return_to_main_menu` 取得 `menu_token`，以 `expected_menu` 傳給 `create_from_menu` 或 `open_from_menu` 即可在同一程序繼續操作。
+
+[服裝分析與批次匯出](docs/garments.md)支援離線檢查 VRM 1.0 單品、比較骨架與身體遮罩、拆出帶蒙皮 GLB，以及在隔離副本中預檢和批次匯出穿搭。升級時請更新 NumPy 和 Pillow 相依套件。
 
 在隔離副本中，將 `.vroidcustomitem` 放進 `lab/saves`，用檔名呼叫 [`import_custom_item`](tools/TOOLS.md#import_custom_item) 登記。選擇 `wear="now"` 立即穿戴，或選擇 `wear="later"`，之後將回傳的 `registered_item.path` 傳給 `apply_custom_item`。[`export_custom_item`](tools/TOOLS.md#export_custom_item) 將衣櫃中儲存的物品複製到 `lab/saves` 的新檔案，也可匯出尚未穿戴的物品。
 

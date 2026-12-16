@@ -28,7 +28,7 @@ from . import (toolset, tools_accessories, tools_capture, tools_hair, tools_para
 from .runtime import Runtime
 from .exception_notes import add_exception_note
 from .runtime_handle import RuntimeHandle
-from . import batch, tools_help, tools_session
+from . import batch, tools_help, tools_session, tools_garments
 from .runtime_session import UNKNOWN_MODEL_FIELDS
 from .texture_tools import register_texture_tools
 from .workflow import REFERENCE_GUIDANCE
@@ -433,6 +433,7 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None) -> Fa
         return bool(current.dead or getattr(current, 'uncertain', False) or state['retained_pending']
                     or getattr(current, 'exit_watch', None))
 
+    tools_garments.register(offline_tool, ready_tool, runtime, lab, READ_ONLY, EDIT, DESTRUCTIVE)
     tools_catalog.register(offline_tool, ready_tool, runtime, lab, READ_ONLY, EDIT)
     tools_session.register(mcp, transition, DESTRUCTIVE)
     batch.register(mcp, gate, unsafe_batch_state, DESTRUCTIVE)

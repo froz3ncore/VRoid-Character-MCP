@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — garment analysis and batch export
+
+- Inspect VRoid VRM 1.0 garment slots, weighted bones, spring dependencies and body masks offline. Extract selected surfaces into a skinned GLB. Requires NumPy and Pillow.
+- Preflight independent outfits and export them in disposable copies with fresh source reloads, native readback and a JSON report. See the [workflow](docs/garments.md).
+
 ## Unreleased — custom item exchange
 
 - In standalone copies, `import_custom_item` registers an external `.vroidcustomitem` through VRoid and optionally wears it. `apply_custom_item` also accepts an exact registered path in that copy. `export_custom_item` copies the saved registration to a new file, including unworn items.

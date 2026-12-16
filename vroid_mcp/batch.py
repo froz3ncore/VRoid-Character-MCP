@@ -36,7 +36,7 @@ class SessionGate:
 
 
 EXCLUDED = frozenset({
-    'run_batch', 'restart_session', 'attach_open_vroid', 'detach_open_vroid',
+    'run_batch', 'export_outfit_batch', 'restart_session', 'attach_open_vroid', 'detach_open_vroid',
     'acknowledge_attached_state', 'return_to_main_menu', 'exit_vroid',
     'create_from_menu', 'open_from_menu', 'new_character', 'open_character',
     'open_current_in_wear', 'open_wear_project', 'build_preset_thumbnails',

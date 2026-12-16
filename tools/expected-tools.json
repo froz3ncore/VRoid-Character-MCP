@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 160,
- "toolset_hash": "sha256:62a5493a214c4af22a77ecbab807911a2d66281188a2e99871237fb0ae026399",
+ "tool_count": 167,
+ "toolset_hash": "sha256:502f3ab9dc97445e0fe782df509892bd252f6244512052e76062d0210b982839",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -31,6 +31,17 @@
    "required": [
     "expected_model",
     "template_id"
+   ]
+  },
+  "analyze_vrm_mask": {
+   "parameters": [
+    "base",
+    "shoes",
+    "variant"
+   ],
+   "required": [
+    "base",
+    "variant"
    ]
   },
   "annotate_preset_cache": {
@@ -257,6 +268,30 @@
     "target"
    ]
   },
+  "compare_vrm_skeletons": {
+   "parameters": [
+    "base",
+    "mapping",
+    "normalize_hips_y",
+    "slot",
+    "variant"
+   ],
+   "required": [
+    "base",
+    "slot",
+    "variant"
+   ]
+  },
+  "compose_vrm_masks": {
+   "parameters": [
+    "base",
+    "masks"
+   ],
+   "required": [
+    "base",
+    "masks"
+   ]
+  },
   "create_from_menu": {
    "parameters": [
     "confirm_attached",
@@ -424,6 +459,22 @@
     "expected_model"
    ]
   },
+  "export_outfit_batch": {
+   "parameters": [
+    "discard_unsaved",
+    "expected_model",
+    "jobs",
+    "report",
+    "source"
+   ],
+   "required": [
+    "discard_unsaved",
+    "expected_model",
+    "jobs",
+    "report",
+    "source"
+   ]
+  },
   "export_renderer_texture": {
    "parameters": [
     "expected_model",
@@ -492,6 +543,19 @@
     "expected_wear",
     "filename",
     "title"
+   ]
+  },
+  "extract_vrm_garment": {
+   "parameters": [
+    "filename",
+    "mapping",
+    "output",
+    "slot"
+   ],
+   "required": [
+    "filename",
+    "output",
+    "slot"
    ]
   },
   "face_preview": {
@@ -655,6 +719,15 @@
    ],
    "required": [
     "expected_model"
+   ]
+  },
+  "inspect_vrm_garments": {
+   "parameters": [
+    "filename",
+    "mapping"
+   ],
+   "required": [
+    "filename"
    ]
   },
   "inspect_wear_body_occlusion": {
@@ -1102,6 +1175,18 @@
     "mesh_name",
     "ray_direction",
     "ray_origin"
+   ]
+  },
+  "plan_outfit_exports": {
+   "parameters": [
+    "jobs",
+    "report",
+    "source"
+   ],
+   "required": [
+    "jobs",
+    "report",
+    "source"
    ]
   },
   "pose_wear_preview_legs": {

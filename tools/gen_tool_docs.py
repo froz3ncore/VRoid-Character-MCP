@@ -30,6 +30,9 @@ from vroid_mcp import __version__  # noqa: E402
 from vroid_mcp.server import create_server  # noqa: E402
 
 DOMAINS = [
+    ('Garment inspection and batch export', ['inspect_vrm_garments', 'compare_vrm_skeletons',
+        'analyze_vrm_mask', 'compose_vrm_masks', 'extract_vrm_garment', 'plan_outfit_exports',
+        'export_outfit_batch']),
     ('Session and status', ['restart_session', 'get_status', 'attach_open_vroid', 'detach_open_vroid',
                             'get_attached_state', 'acknowledge_attached_state', 'return_to_main_menu',
                             'create_from_menu', 'open_from_menu', 'exit_vroid', 'get_help', 'run_batch']),

@@ -12,6 +12,8 @@ license = { text = "MIT" }
 dependencies = [
     "frida==17.16.0",
     "mcp==1.30.0",
+    "numpy>=1.24,<3",
+    "pillow>=10,<14",
 ]
 
 [project.scripts]
@@ -21,7 +23,7 @@ vroid-character-mcp = "vroid_mcp.server:main"
 test = ["pytest>=8"]
 
 [tool.setuptools]
-packages = ["vroid_mcp"]
+packages = ["vroid_mcp", "vroid_mcp.garments"]
 
 [tool.setuptools.data-files]
 "share/vroid-character-mcp" = ["MIGRATION.md"]
