@@ -1,5 +1,7 @@
 # VRoid Character MCP
 
+[![MCP Badge](https://lobehub.com/badge/mcp/froz3ncore-vroid-character-mcp)](https://lobehub.com/mcp/froz3ncore-vroid-character-mcp)
+
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 A local MCP server that normally drives **one disposable copy of VRoid Studio** through
