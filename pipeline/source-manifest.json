@@ -2,7 +2,7 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 521,
- "total_bytes": 3839470,
+ "total_bytes": 3820232,
  "tool_count": 169,
  "toolset_hash": "sha256:0e51523daa7499c2ea1266ffb30f7b7292677f97d0dd1d210c62d74373d37034",
  "files": [
@@ -63,18 +63,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 17450,
-   "sha256": "429242f305c4b3a9eca1a66db1befdee0798bc8253b1f84c8dfe211da84a6a56"
+   "bytes": 10124,
+   "sha256": "28ad6ca1f0d7b50c63301fa724c5561563c1c998fba07a3ab514a6d2139a8582"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 20153,
-   "sha256": "9ff6e2073e8aae2ab3270fdb807b286f04f018b9b4fc840595144cabea5a09ca"
+   "bytes": 12472,
+   "sha256": "1da419b4a52f0f0d757d5ac71b9f6d54fa0332e639aa805c14eb4578ad0b69f8"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 13566,
-   "sha256": "cdb565a8d5de49aa16b16c7efed133451e2ef05eff03dd0df84ef38c03bd4e16"
+   "bytes": 9335,
+   "sha256": "83c6689836ebfbdf217e3ca541d27ca0884d9ada22cea4f8c8c61259b3817636"
   },
   {
    "path": "RECOVERY.md",
