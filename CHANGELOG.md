@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — multi-pose garment diagnostics
+
+- Compare actual native Dress-up geometry across poses, track joint-relative drift and locate sampled contacts at shoulders, armpits, cuffs, waist and hem. Use existing capture files offline or hold selected clips in an isolated copy. See [garment diagnostics](docs/garments.md#多姿态适配诊断).
+
 ## Unreleased — garment analysis and batch export
 
 - Inspect VRoid VRM 1.0 garment slots, weighted bones, spring dependencies and body masks offline. Extract selected surfaces into a skinned GLB. Requires NumPy and Pillow.

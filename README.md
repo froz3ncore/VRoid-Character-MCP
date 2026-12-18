@@ -10,7 +10,9 @@ parameters, textures and local makeup, hair authoring, Dress-up assembly and
 VRM export — with no mouse automation, no OCR and no screen scraping.
 
 Status: **0.5.0.dev0 development snapshot** (npm: `0.5.0-dev.0`), with no new stable release or tag.
-This tree exposes [167 tools](tools/TOOLS.md), including all 103 baseline interfaces, the mcjo79 migration, clothing-template tools, body paint and [3D-path strand drawing](tools/TOOLS.md#draw_hair_strand). See [BODY_PAINT.md](BODY_PAINT.md). The [migration matrix](MIGRATION.md) maps each of the 53 source tools to its public entry points.
+Use `capture_wear_pose_fit` in a disposable copy or `analyze_wear_pose_fit` offline to compare shoulders, armpits, cuffs, waist and hem across poses. See the [pose fit guide](docs/garments.md#多姿态适配诊断).
+
+This tree exposes [169 tools](tools/TOOLS.md), including all 103 baseline interfaces, the mcjo79 migration, clothing-template tools, body paint and [3D-path strand drawing](tools/TOOLS.md#draw_hair_strand). See [BODY_PAINT.md](BODY_PAINT.md). The [migration matrix](MIGRATION.md) maps each of the 53 source tools to its public entry points.
 
 [Garment workflow](docs/garments.md) (Chinese) · Inspect VRM 1.0 garments, compare skeletons and masks, export a skinned GLB offline, or preflight and export independent outfits in a disposable copy. Refresh dependencies for NumPy and Pillow.
 

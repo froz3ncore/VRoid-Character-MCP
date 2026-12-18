@@ -1,6 +1,7 @@
 """离线 VRM 工具不启动或切换 Studio。批量制作只允许隔离副本。"""
 import asyncio
-from pydantic import StrictBool
+from pydantic import Field, StrictBool
+from .garments.pose_capture import Pose, capture, report
 
 from .wear_paths import wear_input
 from .garments.outfits import Outfit, Slot, plan, run
@@ -13,6 +14,31 @@ from .garments.reversibility import compose_visible_triangles
 def register(offline, ready, runtime, lab, read, edit, destructive):
     def vrm(name):
         return wear_input(lab, name, ('.vrm',))
+
+    @offline(annotations=edit)
+    async def analyze_wear_pose_fit(references: list[str], mesh_names: list[str],
+                                    lower_mesh: str | None = None,
+                                    sample_limit: int = Field(default=128, ge=16, le=512),
+                                    clearance_mm: float = Field(default=3, gt=0, le=50, allow_inf_nan=False)) -> dict:
+        """Compare 2..8 saves/ capture_wear_reference JSON files offline. Use one horizontal-arm
+        edit reference followed by previews of the same item, all including base Body.
+        Select upper garment meshes and optionally a distinct lower layer in each file.
+        Tracks shoulders, armpits, wrist cuffs, waist and hem. Writes a new local JSON report.
+        Sampled contacts and local normals cannot certify collision-free motion."""
+        return await asyncio.to_thread(report, lab, references, mesh_names, lower_mesh, sample_limit, clearance_mm)
+
+    @ready(annotations=edit, copy_only=True)
+    async def capture_wear_pose_fit(expected_wear: str, item_id: str, mesh_names: list[str],
+                                    poses: list[Pose], lower_mesh: str | None = None,
+                                    sample_limit: int = Field(default=128, ge=16, le=512),
+                                    clearance_mm: float = Field(default=3, gt=0, le=50, allow_inf_nan=False)) -> dict:
+        """Owned copy only. From stopped default Dress-up preview, capture edit plus 1..7
+        {clip_id,seconds} holds from list_wear_preview_clips. Uses native BakeMesh and
+        restores default playback on success. Writes reference and diagnosis JSON files in saves/.
+        No fit changes or model saves. Spring motion can continue while paused. Inspect
+        get_wear_status before further edits if interrupted."""
+        return await capture(runtime.current, lab, expected_wear, item_id, mesh_names, poses,
+                             lower_mesh, sample_limit, clearance_mm)
 
     @offline(annotations=read)
     async def inspect_vrm_garments(filename: str, mapping: dict | None = None) -> dict:

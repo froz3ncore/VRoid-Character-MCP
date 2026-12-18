@@ -18,7 +18,9 @@ Windows · VRoid Studio 2.14.0 / 已签名独立版 2.16.0 · 0.5.0.dev0 开发�
 
 当前为 **0.5.0.dev0 开发快照**（npm 对应 `0.5.0-dev.0`），未发布新的稳定版。此 fork 的 [mcjo79 迁移对照表](MIGRATION.md)逐项列出 53 个源工具的去向、已验证的行为和限制。下文的原生测试是上游基线的历史记录；迁移功能的实机操作、保存重开、导出和画面效果须在兼容的独立副本中按[实机验收清单](docs/superpowers/native-migration-acceptance.md)分别验证。
 
-当前提供 [167 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、[按 3D 路径绘制发束](tools/TOOLS.md#draw_hair_strand)、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
+[多姿态适配诊断](docs/garments.md#多姿态适配诊断)支持原生停帧采集与离线复核，按左右肩腋、袖口、腰部和下摆定位间距变化与穿越位置。
+
+当前提供 [169 个工具](tools/TOOLS.md)，保留迁移前的 103 个接口，并增加服装模板、[按 3D 路径绘制发束](tools/TOOLS.md#draw_hair_strand)、身体彩绘、雀斑、痣和足甲上色。身体彩绘的范围和本地验收见 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接收 `{"topic":"migration","language":"zh"}`，可离线查阅对照表。`return_to_main_menu` 返回的 `menu_token` 可作为 `expected_menu` 传给 `create_from_menu` 或 `open_from_menu`，在同一进程继续操作。
 
 [服装分析与批量导出](docs/garments.md)支持离线检查 VRM 1.0 单品、比较骨架和身体遮罩、拆出带蒙皮 GLB，以及在隔离副本中预检和批量导出穿搭。升级时请更新 NumPy 和 Pillow 依赖。
 

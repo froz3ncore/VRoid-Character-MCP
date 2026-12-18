@@ -68,21 +68,32 @@ class Surface:
             return index
         build(list(range(len(faces))))
     def distance(self,p):
+        return self.nearest(p)[0]
+    def nearest(self,p):
+        """返回距离、目标三角面号与最近点，保留原有距离接口。"""
+        face=hit=None
         best=math.inf;queue=[(0.,0)]
         while queue:
             bound,index=heapq.heappop(queue)
             if bound>best:continue
             box,ids,left,right=self.nodes[index]
             if ids is not None:
-                for i in ids:best=min(best,norm2(sub(p,closest(p,self.faces[i]))))
+                for i in ids:
+                    q=closest(p,self.faces[i])
+                    d=norm2(sub(p,q))
+                    if d<best:
+                        best,face,hit=d,i,q
             else:
                 for child in (left,right):
                     distance=box_distance2(p,self.nodes[child][0])
                     if distance<=best:heapq.heappush(queue,(distance,child))
-        return math.sqrt(best)
+        return math.sqrt(best),face,hit
     def ray(self,origin,direction):
+        return self.ray_hit(origin,direction)[0]
+    def ray_hit(self,origin,direction):
+        face=None
         bound=ray_box(origin,direction,self.nodes[0][0])
-        if bound is None:return None
+        if bound is None:return None,None
         best=math.inf;queue=[(bound,0)]
         while queue:
             bound,index=heapq.heappop(queue)
@@ -91,12 +102,12 @@ class Surface:
             if ids is not None:
                 for i in ids:
                     distance=ray_triangle(origin,direction,self.faces[i])
-                    if distance is not None:best=min(best,distance)
+                    if distance is not None and distance<best:best,face=distance,i
             else:
                 for child in (left,right):
                     hit=ray_box(origin,direction,self.nodes[child][0])
                     if hit is not None and hit<=best:heapq.heappush(queue,(hit,child))
-        return best if math.isfinite(best) else None
+        return (best,face) if math.isfinite(best) else (None,None)
 def thickness(mesh,points,limit):
     surface=Surface(triangles(mesh,points));m=mesh['world_matrix'];values=[];attempts=0
     # Inverse-transpose normal transform via cofactor rows (uniform determinant

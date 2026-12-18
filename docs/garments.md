@@ -59,6 +59,57 @@ GLB 用于外部制衣。它保留静止骨架及被引用的纹理，可能带�
 - 检查 `ok`、`rows`、`diagnostics` 和文件摘要。失败时查看从零开始的 `stopped_at`、`stage`、`error` 和 `uncertain`。批次不会回滚、覆盖或自动重试。中断时先核对当前会话、报告、临时文件和已导出的 VRM。进程被强制终止时报告可能不完整。
 - 报告核验原生穿戴和导出结构。材质观感、动作穿插与目标引擎效果另行验收。
 
+## 多姿态适配诊断
+
+使用 VRoid Studio 换装模式里的实际蒙皮网格。先在编辑态按身体骨点划分左右肩部、腋下、腕口、腰部和下摆，再在每个姿态测量同一批衣物顶点。可用于检查抬手后的袖口移动、腋下夹入、腰部勒入和坐下时的衣摆接触。只做诊断，不自动修改衣物、蒙皮或遮罩。
+
+### 在独立副本中自动采样
+
+1. 打开已装配衣物的换装项目，保持默认预览停止。用 `get_wear_status` 取得当前 `wear_token`，用 `get_wear_snapshot` 取得物品 ID 和准确的渲染器名称。选择组成上衣的所有相关网格，分离的泡袖、长袖、袖口也要选。排除鞋、头发与无关配饰。
+2. 调用 `list_wear_preview_clips`。按当前会话返回的 ID 与时长选 1 至 7 个采样点，例如步行时长的 25%、75%，坐姿和抬臂动作各一帧。长度为 0 的姿势使用 0 秒。
+3. 调用 `capture_wear_pose_fit`。以下 ID 和名称需替换成当前项目的实际值。
+
+```json
+{
+  "expected_wear": "<wear_token>",
+  "item_id": "<item_id>",
+  "mesh_names": ["Jacket", "Sleeve.L", "Sleeve.R"],
+  "lower_mesh": "Trousers",
+  "poses": [
+    {"clip_id": "<walk_id>", "seconds": 0.325},
+    {"clip_id": "<walk_id>", "seconds": 0.975},
+    {"clip_id": "<sit_id>", "seconds": 0}
+  ],
+  "sample_limit": 128,
+  "clearance_mm": 3
+}
+```
+
+`lower_mesh` 可省略。指定时须为同一物品中的独立渲染器，不放进 `mesh_names`。腰部和下摆将额外对比这个下层网格。连体裙的下摆按整件衣物的下沿识别，不能将其解释成隐藏在裙内的上衣下摆。
+
+工具先记录水平展臂的编辑态，再启动并停止默认预览以建立时间轴。逐项选片、播放、暂停并确认原生时间，等待约 0.6 秒后采集。弹簧在停帧后仍可能运动。成功后核对预览已停止、选片已恢复默认。不会保存 XRoid。中断后先用 `get_wear_status` 检查状态和已有文件，不要盲目重试。此工具只接受独立副本，不能嵌入 `run_batch`。
+
+### 离线复核
+
+`analyze_wear_pose_fit` 不启动 Studio。将上例的 `expected_wear`、`item_id`、`poses` 替换为 `"references": ["edit.json", "walk.json", "sit.json"]`，传入实验室 saves 下 2 至 8 个实际文件名。可复用自动采集报告中 `captures[].filename`，也可从现有 `capture_wear_reference` 采集。每次设置 `include_base_meshes=true`、`base_mesh_names=["Body"]`，先采一份 `preview=false`，再采若干 `preview=true`。必须为同一装配、同一物品、同一组网格，保持身体遮罩、三角面序和 UV 一致。预览之间另核对源几何、绑定与权重。重新装配或修改绑定后重新采集。
+
+### 读报告
+
+两种工具都返回摘要和新建的 `report_path`、`report_sha256`。姿态索引从 0 开始，0 是编辑态。打开报告，用 `captures` 对照帧、片段与文件。仅自动采样能确认停帧时间。
+
+| 字段 | 含义 |
+| --- | --- |
+| `regions` | `shoulder_L/R`、`armpit_L/R`、`cuff_L/R`、`waist`、`hem`。左右取自模型骨名。无样本标为 `not_sampled`，不能判为通过 |
+| `poses` | 每帧相对可见 Body 或指定下层网格的最小与中位间距，单位毫米。负的 `median_delta_mm` 表示中位间距缩小 |
+| `near_samples` | 小于 `clearance_mm` 的点数。默认 3 mm 可调整，贴身面料与刻意贴合的袖口应按设计复核 |
+| `crossing_edges` | 抽样衣物边段与目标表面相交的数量。示例记录网格、边两端顶点号、目标三角面号和米制世界坐标。仅统计边段内部命中，不计共面重合 |
+| `inward_candidates` | 最近面平均法线方向上的负投影超过 0.5 mm，且投影绝对值至少为距离的一半。开口、叠层及法线朝向都可能影响结果 |
+| `profiles` | 左右肩腋沿肩到肘的轴，袖口沿前臂指向手，腰摆沿髋指向颈。记录轴向中位位置、半径第 95 百分位和相对编辑态的变化量。正轴向变化分别表示向肘、向手或向上移动 |
+| `arm_weight_max` | 编辑态采样点的肩臂手骨权重最大合计值。腰摆超过 1% 时提示检查误绑 |
+| `worst_pose` | 按穿越边数、疑似内侧点数、近距离点数和最小间距依次选出优先复核帧，可能是编辑态 |
+
+每区均匀抽取至多 `sample_limit` 个顶点（16 至 512），最多检查其四倍的邻接边。区域使用 VRoid 标准 J_Bip 骨点与身体比例估算。腕口仅覆盖近手腕的长袖。选错网格、体型特殊、短袖或下摆不规则时，请先查看 `sampled_indices` 和实际画面。隐藏的身体表面无法检测。表面间距、局部法线和有限帧抽样不能证明整个动作无穿模。
+
 ## 回归
 
-合成夹具执行 `python -m pytest tests/test_garments.py -q`。真实验收使用单独的签名副本，运行上述流程后再加入一项只保留下装的任务，确认没有上一件的上衣、源文件 SHA-256 不变、各 VRM 实际表面与报告一致。另用 Blender 导入 GLB，检查三角面、材质、UV、骨架和权重。样本与导出物不随源码分发。
+合成夹具执行 `python -m pytest tests/test_garments.py tests/test_pose_fit.py -q`。真实验收使用单独的签名副本，运行上述流程后再加入一项只保留下装的任务，确认没有上一件的上衣、源文件 SHA-256 不变、各 VRM 实际表面与报告一致。另用 Blender 导入 GLB，检查三角面、材质、UV、骨架和权重。样本与导出物不随源码分发。

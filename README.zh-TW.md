@@ -14,7 +14,9 @@ managed API 操作角色參數、貼圖與局部妝造、髮束、換裝組裝�
 此 fork 的 [mcjo79 遷移對照表](MIGRATION.md)逐項列出 53 個來源工具的對應功能、測試與限制。既有原生測試是上游基線的歷史紀錄；遷移功能的實機操作、儲存後重開、匯出及畫面效果，仍須在相容的獨立副本中按[實機驗收清單](docs/superpowers/native-migration-acceptance.md)分別驗證。
 角色美術是另一條工作線。範圍見 [SCOPE.md](SCOPE.md)。
 
-目前提供 [167 個工具](tools/TOOLS.md)，保留遷移前的 103 個介面，並增加服裝模板、[按 3D 路徑繪製髮束](tools/TOOLS.md#draw_hair_strand)、身體彩繪、雀斑、痣和足甲上色。範圍見 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接受 `{"topic":"migration","language":"zh"}`，可離線查閱對照表。從 `return_to_main_menu` 取得 `menu_token`，以 `expected_menu` 傳給 `create_from_menu` 或 `open_from_menu` 即可在同一程序繼續操作。
+[多姿勢適配診斷](docs/garments.md#多姿态适配诊断)支援原生定格擷取與離線複核，按左右肩腋、袖口、腰部和下擺定位間距變化與相交位置。
+
+目前提供 [169 個工具](tools/TOOLS.md)，保留遷移前的 103 個介面，並增加服裝模板、[按 3D 路徑繪製髮束](tools/TOOLS.md#draw_hair_strand)、身體彩繪、雀斑、痣和足甲上色。範圍見 [BODY_PAINT.md](BODY_PAINT.md)。`get_help` 接受 `{"topic":"migration","language":"zh"}`，可離線查閱對照表。從 `return_to_main_menu` 取得 `menu_token`，以 `expected_menu` 傳給 `create_from_menu` 或 `open_from_menu` 即可在同一程序繼續操作。
 
 [服裝分析與批次匯出](docs/garments.md)支援離線檢查 VRM 1.0 單品、比較骨架與身體遮罩、拆出帶蒙皮 GLB，以及在隔離副本中預檢和批次匯出穿搭。升級時請更新 NumPy 和 Pillow 相依套件。
 

@@ -1,10 +1,10 @@
 {
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
- "file_count": 518,
- "total_bytes": 3798919,
- "tool_count": 167,
- "toolset_hash": "sha256:502f3ab9dc97445e0fe782df509892bd252f6244512052e76062d0210b982839",
+ "file_count": 521,
+ "total_bytes": 3839470,
+ "tool_count": 169,
+ "toolset_hash": "sha256:0e51523daa7499c2ea1266ffb30f7b7292677f97d0dd1d210c62d74373d37034",
  "files": [
   {
    "path": ".github/workflows/checks.yml",
@@ -33,8 +33,8 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 23640,
-   "sha256": "42b962a18f7029f4c8c049c601321a34d1b5f094c2937fd3ab406dd49e734800"
+   "bytes": 23993,
+   "sha256": "ee413069b776108a62bb94028df7c366ca57e4e5d9489f44202eafff86d54b43"
   },
   {
    "path": "LICENSE",
@@ -63,18 +63,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 17233,
-   "sha256": "256960f01da6c8aed2d5bfb876e9f9c409b05cb236cc02e853e6d8ac55fbb2e2"
+   "bytes": 17450,
+   "sha256": "429242f305c4b3a9eca1a66db1befdee0798bc8253b1f84c8dfe211da84a6a56"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 19968,
-   "sha256": "f8db0b7c0b05cea2a7e84ccddcaac408aec2057d44ddfb8f7631b6e98dc07db7"
+   "bytes": 20153,
+   "sha256": "9ff6e2073e8aae2ab3270fdb807b286f04f018b9b4fc840595144cabea5a09ca"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 13381,
-   "sha256": "794386d3f38fdc9022d77805f5c5da9e63a880d6c3cde9b66877df590a6bb68a"
+   "bytes": 13566,
+   "sha256": "cdb565a8d5de49aa16b16c7efed133451e2ef05eff03dd0df84ef38c03bd4e16"
   },
   {
    "path": "RECOVERY.md",
@@ -93,8 +93,8 @@
   },
   {
    "path": "SCOPE.md",
-   "bytes": 8932,
-   "sha256": "9a158fe83d1bf9b5df7b290453f868e3cf44afac766edd4398c5d5b3c57b9edf"
+   "bytes": 9049,
+   "sha256": "1a4ddcf9d668d1329a8569a4860afaa757683abe1c5fa337d5fae2686514e664"
   },
   {
    "path": "TEXTURE_LAYERS.md",
@@ -293,8 +293,8 @@
   },
   {
    "path": "docs/garments.md",
-   "bytes": 6043,
-   "sha256": "4a365036fc95c6152dd9b6e1471529e268617d7443fdb29f02eef36f056b3142"
+   "bytes": 10848,
+   "sha256": "2eab91669a63fb741bf1d1a34f6b86a9498f57a93bb434d4707187df044c5221"
   },
   {
    "path": "docs/native-evidence/2026-11-07-editor-catalog-session.md",
@@ -1622,6 +1622,11 @@
    "sha256": "bceafc6f993d8834f7690cc4364f733d3aa20e5ebbed9cc7ccca1921da43fa84"
   },
   {
+   "path": "tests/test_pose_fit.py",
+   "bytes": 9411,
+   "sha256": "6a7d6cfc2a3caa7a40be5bc921587ea304c1b7623dfe1a0b191e4fef494499ca"
+  },
+  {
    "path": "tests/test_preset_catalog.py",
    "bytes": 23890,
    "sha256": "07189716e217e46019d8b4f3cb9360c7ba226a477d8b939181350ed060ed4ac2"
@@ -1898,8 +1903,8 @@
   },
   {
    "path": "tools/gen_tool_docs.py",
-   "bytes": 11751,
-   "sha256": "533b146e195c2ed2fca3e56c1ca788e659593908bdeb9297ca3f83087fb04020"
+   "bytes": 11801,
+   "sha256": "effddc9b1bc227329f3ef76c0ad13b7ffffc4644b83466b41fbc8c7efe298a54"
   },
   {
    "path": "tools/replay_makeup_recipe.py",
@@ -1953,8 +1958,8 @@
   },
   {
    "path": "vroid_mcp/batch.py",
-   "bytes": 6708,
-   "sha256": "5a7ccf7e105d5f7b3e95c7a6d761ebc3a71f96939f544a0a25adf3dc79d64988"
+   "bytes": 6733,
+   "sha256": "09a6a372b9d313a6b6ed281198acc707c6b9dd5f9a069e668818a6fd28a0c2da"
   },
   {
    "path": "vroid_mcp/body_paint.py",
@@ -2312,6 +2317,16 @@
    "sha256": "791cb652a7a1e19850ca9c7bb0c7a2ded402ba852f1d0cf4efd9cad72661f38c"
   },
   {
+   "path": "vroid_mcp/garments/pose_capture.py",
+   "bytes": 5773,
+   "sha256": "e3f60cea08d9e5e3774e0dde255ea3df51cb014b84898596d9b2dd7e7018bfa7"
+  },
+  {
+   "path": "vroid_mcp/garments/pose_fit.py",
+   "bytes": 16954,
+   "sha256": "91dda437b5f584eb90bcf102d5074a9de1adca10f4a6c25e8ddea4be3e21b9e8"
+  },
+  {
    "path": "vroid_mcp/garments/reversibility.py",
    "bytes": 2169,
    "sha256": "55cecc7d466036e14144aa79f19ef88dff75ce3ee2a4cdd124ce67e20bc3121c"
@@ -2513,8 +2528,8 @@
   },
   {
    "path": "vroid_mcp/tools_garments.py",
-   "bytes": 4798,
-   "sha256": "26cc10014ab2189a7d357ded181533518ce8b528d95143996836e0f1d569bb5e"
+   "bytes": 6846,
+   "sha256": "91c8091537401cfa2fcd321bfcf99fe3784b9fc0fdfa0e67429af6446c1dfde7"
   },
   {
    "path": "vroid_mcp/tools_groups.py",
@@ -2568,8 +2583,8 @@
   },
   {
    "path": "vroid_mcp/wear_fit.py",
-   "bytes": 16463,
-   "sha256": "24c89321be5d2a0f65aa7c7ec9229549251312bd36b2bb317d5a82cecc05cb43"
+   "bytes": 16891,
+   "sha256": "ec556549a657082c5c0433de216d3edbaebcafb50cde203bd54a2879f0f5e8ba"
   },
   {
    "path": "vroid_mcp/wear_motion.py",

@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 167,
- "toolset_hash": "sha256:502f3ab9dc97445e0fe782df509892bd252f6244512052e76062d0210b982839",
+ "tool_count": 169,
+ "toolset_hash": "sha256:0e51523daa7499c2ea1266ffb30f7b7292677f97d0dd1d210c62d74373d37034",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -42,6 +42,19 @@
    "required": [
     "base",
     "variant"
+   ]
+  },
+  "analyze_wear_pose_fit": {
+   "parameters": [
+    "clearance_mm",
+    "lower_mesh",
+    "mesh_names",
+    "references",
+    "sample_limit"
+   ],
+   "required": [
+    "mesh_names",
+    "references"
    ]
   },
   "annotate_preset_cache": {
@@ -201,6 +214,23 @@
    ],
    "required": [
     "expected_wear"
+   ]
+  },
+  "capture_wear_pose_fit": {
+   "parameters": [
+    "clearance_mm",
+    "expected_wear",
+    "item_id",
+    "lower_mesh",
+    "mesh_names",
+    "poses",
+    "sample_limit"
+   ],
+   "required": [
+    "expected_wear",
+    "item_id",
+    "mesh_names",
+    "poses"
    ]
   },
   "capture_wear_reference": {
