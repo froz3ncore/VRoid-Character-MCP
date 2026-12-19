@@ -2,6 +2,7 @@
 import math
 import struct
 from . import bridge
+from . import hair_flow
 from .bridge import NativeCallNotSent
 
 
@@ -201,6 +202,31 @@ class HairGroupTools:
         if not finite(factor) or not 0 < factor <= 10:
             raise ValueError('INVALID_FACTOR: finite (0,10] required')
         return await self._hair_group_edit('scale_brush_hair', expected_model, category, scope, factor=factor)
+
+    async def shape_brush_hair(self, expected_model, category, scope, strand_ids, shape=None, apply_preview=None):
+        validate(expected_model, category, scope, True)
+        if self.mode != 'copy':
+            raise ValueError('OWNED_COPY_REQUIRED')
+        if shape is not None:
+            shape = hair_flow.FlowShape.model_validate(shape)
+        async with self.lock:
+            await self._settled_for(expected_model)
+            state = await self._call('get_hair_group_state', dict(
+                expected_model=expected_model, category=category, scope=scope))
+            group = state['group']
+            if (state['model_token'], group['scope'], group['category']) != (expected_model, scope, category):
+                raise RuntimeError('HAIR_FLOW_IDENTITY_MISMATCH')
+            report, changes = hair_flow.plan(expected_model, group, strand_ids, shape)
+            if apply_preview is None:
+                return dict(ok=True, model_token=expected_model, scope=scope, applied=False,
+                            command_count=0, **report)
+            if not changes or apply_preview != report['preview_sha256']:
+                raise ValueError('STALE_OR_INVALID_HAIR_PREVIEW')
+            result = await self._hair_step('shape_brush_hair', expected_model, category, scope,
+                                           baseline=group, changes=changes)
+            result['preview_sha256'] = apply_preview
+            result['applied'] = True if result.get('ok') else None if result.get('uncertain') else False
+            return result
 
     async def clone_brush_hair(self, expected_model, category, scope, offset):
         validate(expected_model, category, scope, True)

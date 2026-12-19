@@ -4,7 +4,9 @@
 
 透過本機 MCP 用戶端，讓 AI 在 VRoid Studio 裡調整五官和體型、繪製髮束與妝容、試穿服裝。先看多角度對照圖，再將角色另存成可編輯的專案，或匯出 VRM。
 
-Windows x64 · 本機 stdio · 開發版 `0.5.0.dev0` · [169 個工具](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · 本機 stdio · 開發版 `0.5.0.dev0` · [170 個工具](tools/TOOLS.md) · [MIT](LICENSE)
+
+可在啟動參數中加入 `--profile hair`（髮型，37 個工具）或 `--profile compact`（常用編輯，64 個工具）。兩者使用獨立副本。預設 `full` 保留全部舊介面。[髮束局部塑形、預覽與工具選擇（簡體中文）](docs/hair-flow.md)
 
 [快速開始](#快速開始) · [連接已開啟的視窗](#連接已開啟的視窗) · [服裝與動作](#服裝與動作) · [效果展示](#效果展示) · [故障排除](RECOVERY.md)
 

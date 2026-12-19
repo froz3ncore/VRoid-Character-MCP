@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 169,
- "toolset_hash": "sha256:0e51523daa7499c2ea1266ffb30f7b7292677f97d0dd1d210c62d74373d37034",
+ "tool_count": 170,
+ "toolset_hash": "sha256:1c95bafd0f4b4b22517892b8a67e3911209d6e91f68b61f33f416aa6a209a76c",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -1876,6 +1876,22 @@
     "expected_visibility_token",
     "expected_wear",
     "visible"
+   ]
+  },
+  "shape_brush_hair": {
+   "parameters": [
+    "apply_preview",
+    "category",
+    "expected_model",
+    "scope",
+    "shape",
+    "strand_ids"
+   ],
+   "required": [
+    "category",
+    "expected_model",
+    "scope",
+    "strand_ids"
    ]
   },
   "sync_preset_cache": {

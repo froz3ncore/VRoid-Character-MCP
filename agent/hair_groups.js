@@ -191,6 +191,10 @@ globalThis.createHairGroupNative = H => {
                 // the new command its own full value, including opaque fields.
                 const value=helpers.copyPoint(cp.boxed),v=value.field('<Point>k__BackingField').value;
                 ['x','y','z'].forEach((k,i)=>{v.field(k).value=Math.fround(point.point[i]);});
+                if(point.rotateNormal){
+                    const n=value.field('<Normal>k__BackingField').value;
+                    ['x','y','z'].forEach((k,i)=>{n.field(k).value=point.normal[i];});
+                }
                 const command=pin(s,cls('VRoidCore','VRoidCore.Editing.History.Command.MoveBrushHairStrandControlPointCommand').alloc());
                 invokeManaged(command,'.ctor',[cp.path.handle,boxArgument('int',index),value.handle]);
                 onInvoke?.();invokeManaged(s.m.context,'ExecuteSyncCommand',[command.handle]);
@@ -273,11 +277,30 @@ globalThis.createHairGroupApi = ({adapter}) => {
             const matches=got&&got.length===3&&got.every((v,k)=>v===expected[k]);
             if(!matches){mismatch=true;continue;}
             const identity={strand_id:p.strand,index:p.index};result.verified_points.push(identity);
-            if(got.some((v,k)=>v!==p.original[k]))result.changed_points.push(identity);
+            if(p.point.rotateNormal||got.some((v,k)=>v!==p.original[k]))result.changed_points.push(identity);
         }
         result.affected_points=result.changed_points.length;
         result.affected_strands=new Set(result.changed_points.map(p=>p.strand_id)).size;
         if(mismatch)throw Error('HAIR_POINT_READBACK_MISMATCH');
+    }
+    function shapePlan(before,args){
+        if(!same(before,args.baseline))throw Error('STALE_HAIR_FLOW_BASELINE');
+        if(!Array.isArray(args.changes)||!args.changes.length||args.changes.length>512)
+            throw Error('HAIR_FLOW_LIMIT');
+        const expected=JSON.parse(JSON.stringify(before)),seen=new Set();
+        const plan=args.changes.map(({strand,index,point,normal})=>{
+            const key=JSON.stringify([strand,index]);
+            const cp=expected.strands.find(row=>row.id===strand)?.points[index];
+            if(!cp||!Number.isInteger(index)||index<1||seen.has(key))throw Error('INVALID_HAIR_FLOW_POINT');
+            seen.add(key);
+            const xyz=v=>Array.isArray(v)&&v.length===3&&v.every(x=>finite(x)&&Math.abs(x)<=2);
+            if(!xyz(point)||!xyz(normal)||Math.abs(Math.hypot(...normal)-Math.hypot(...cp.normal))>1e-5)
+                throw Error('INVALID_HAIR_FLOW_VECTOR');
+            const original=cp.point,rotateNormal=!same(normal,cp.normal);
+            cp.point=point.map(Math.fround);cp.normal=normal.map(Math.fround);
+            return {strand,index,original,point:{...cp,rotateNormal}};
+        });
+        return {expected,plan};
     }
     function transform(args,kind){return mutate(args,false,(s,result)=>{
         if(kind==='scale'&&(!finite(args.factor)||args.factor<=0||args.factor>10))throw Error('INVALID_FACTOR');
@@ -288,7 +311,8 @@ globalThis.createHairGroupApi = ({adapter}) => {
             if(!point.every(x=>finite(x)&&Number.isFinite(Math.fround(x))))throw Error('NONFINITE_TRANSFORM_RESULT');
             return {strand:strand.id,index,original:cp.point,point:{...cp,point:point.map(Math.fround)}};
         }).filter(p=>kind==='clone'||p.index>0));
-        let target=before,plan=planFor(before),targetConfirmed=kind==='scale';
+        const flow=kind==='shape'?shapePlan(before,args):null;
+        let target=before,plan=flow?flow.plan:planFor(before),targetConfirmed=kind!=='clone';
         const invoke=()=>{result.attempted_commands++;result.native_invocation_attempted=true;result.dispatch_state='invoked';};
         try{
             if(kind==='clone'){
@@ -322,7 +346,8 @@ globalThis.createHairGroupApi = ({adapter}) => {
                 result.command_count++;result.completed_points.push({strand_id:p.strand,index:p.index});
             }
             const after=snapshot(s,args,target.scope);
-            verify(result,target,after,plan,true);
+            if(flow&&!same(flow.expected,after))throw Error('HAIR_FLOW_READBACK_MISMATCH');
+            verify(result,flow?flow.expected:target,after,plan,true);
             if(kind==='scale')for(const strand of target.strands){
                 const root=after.strands.find(x=>x.id===strand.id)?.points[0]?.point;
                 if(!same(root,strand.points[0]?.point))throw Error('HAIR_ROOT_READBACK_MISMATCH');
@@ -331,7 +356,18 @@ globalThis.createHairGroupApi = ({adapter}) => {
         }catch(error){
             fail(result,error);
             if(targetConfirmed&&result.attempted_commands){
-                try{const after=snapshot(s,args,target.scope);verify(result,target,after,plan,false);result.observed_readback=stats(after);}
+                try{
+                    const after=snapshot(s,args,target.scope);
+                    if(flow){
+                        // Check completed moves against the original snapshot plus their exact prefix.
+                        for(const p of plan.slice(result.command_count)){
+                            const old=target.strands.find(row=>row.id===p.strand).points[p.index];
+                            flow.expected.strands.find(row=>row.id===p.strand).points[p.index]=old;
+                        }
+                    }
+                    verify(result,flow?flow.expected:target,after,plan,false);result.observed_readback=stats(after);
+                    if(flow&&!same(flow.expected,after))throw Error('HAIR_FLOW_PARTIAL_MISMATCH');
+                }
                 catch(readbackError){result.readback_error=String(readbackError);}
             }
         }
@@ -385,6 +421,7 @@ globalThis.createHairGroupApi = ({adapter}) => {
             }finally{adapter.releaseRead?.(s);}
             adapter.identity(s);return {model_token:s.token,groups,...metadata};
         });},
+        shape_brush_hair:args=>transform(args,'shape'),
         scale_brush_hair:args=>transform(args,'scale'),clone_brush_hair:args=>transform(args,'clone'),
     }};
 };

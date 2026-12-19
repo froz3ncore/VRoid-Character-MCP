@@ -4,7 +4,9 @@
 
 用自然语言让 AI 在本机 VRoid Studio 里捏脸、调整体型、绘制发束和妆容、试穿服装。你可以先看多角度对比图，再把角色另存为可编辑的工程，或导出 VRM。
 
-Windows x64 · 本地 stdio · 开发版 `0.5.0.dev0` · [169 个工具](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · 本地 stdio · 开发版 `0.5.0.dev0` · [170 个工具](tools/TOOLS.md) · [MIT](LICENSE)
+
+可在启动参数中追加 `--profile hair`（发型，37 个工具）或 `--profile compact`（常用编辑，64 个工具）。两者使用独立副本。默认 `full` 保留全部旧接口。[发束局部塑形、预览与工具选择](docs/hair-flow.md)
 
 [快速开始](#快速开始) · [连接已打开的窗口](#连接已打开的窗口) · [服装与动作](#服装与动作) · [效果展示](#效果展示) · [故障恢复](RECOVERY.md)
 

@@ -109,7 +109,31 @@ class _VRoidServer(FastMCP):
         return await super().call_tool(name, arguments)
 
 
-def create_server(lab: Path, variant: str, model_file: Path | None = None) -> FastMCP:
+_CORE = frozenset("""
+get_status get_help restart_session open_character save_as export_vrm get_vrm_export_options
+undo redo list_face_params list_parameters set_parameters list_presets preview_presets
+apply_preset screenshot screenshot_metadata capture_review run_batch exit_vroid
+""".split())
+_HAIR = _CORE.union("""
+list_hair_nodes list_hair_groups list_hair_strand_points draw_hair_strand move_hair_strand_point
+shape_brush_hair clone_brush_hair scale_brush_hair set_procedural_hair duplicate_hair_strand
+edit_hair_structure list_hair_bone_groups generate_hair_bones list_hair_materials set_hair_material
+inspect_hair_materials set_hair_material_color
+""".split())
+_COMPACT = _HAIR.union("""
+get_height set_height list_accessories edit_accessories list_accessory_templates list_expressions
+preview_expression set_preview_mode set_photo_camera list_clothing_templates add_clothing_template
+list_groups list_group_parameters set_group_parameters apply_custom_item import_custom_item
+list_texture_regions list_texture_layers open_texture_editor close_texture_editor export_texture_layer
+import_texture_layer replace_texture_layer set_texture_layer_state export_makeup_region_mask
+preview_makeup_marks paint_makeup_marks
+""".split())
+PROFILES = {'full': None, 'hair': _HAIR, 'compact': _COMPACT}
+
+
+def create_server(lab: Path, variant: str, model_file: Path | None = None, *,
+                  profile: str = 'full') -> FastMCP:
+    enabled = PROFILES[profile]
     runtime = RuntimeHandle(Runtime(lab))
     state = {'initialized': False, 'retained_pending': None, 'stopped': False}
     gate = batch.SessionGate()
@@ -189,7 +213,13 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None) -> Fa
                     raise
                 add_exception_note(primary, 'Session shutdown incomplete; runtime retained: ' + str(cleanup_error))
 
-    mcp = _VRoidServer('VRoid Character MCP', lifespan=lifespan, instructions=INSTRUCTIONS)
+    instructions = INSTRUCTIONS if enabled is None else (
+        f'{profile} profile. Work in an owned VRoid copy. Use get_help(topic="tools") to list available tools. '
+        'Read get_status for model_token. Use list_presets/apply_preset with area. '
+        'Use list_hair_groups for shape_brush_hair IDs. Inspect the numeric preview before applying. '
+        'Capture before and after images. Use save_as for a new file. Never retry uncertain edits. '
+        'Restart the server with --profile full for other workflows.')
+    mcp = _VRoidServer('VRoid Character MCP', lifespan=lifespan, instructions=instructions)
 
     def ready_tool(**options):
         """Register the tool now, launch the app on first use."""
@@ -365,7 +395,7 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None) -> Fa
         status = {**UNKNOWN_MODEL_FIELDS, **status}
         status['in_place_save_supported'] = runtime.current.mode == 'attached'
         try:
-            status.update(await toolset.live_summary(mcp))
+            status.update(await toolset.live_summary(mcp), tool_profile=profile)
         except Exception as error:  # tool enumeration must never hide model state
             status['toolset_error'] = str(error)
         return status
@@ -438,6 +468,12 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None) -> Fa
     tools_session.register(mcp, transition, DESTRUCTIVE)
     batch.register(mcp, gate, unsafe_batch_state, DESTRUCTIVE)
     tools_help.register(mcp, READ_ONLY)
+    if enabled is not None:
+        registered = {t.name for t in mcp._tool_manager.list_tools()}
+        if enabled - registered:
+            raise RuntimeError(f'Unknown tools in {profile}: {sorted(enabled - registered)}')
+        for name in registered - enabled:
+            mcp.remove_tool(name)
     return mcp
 
 
@@ -447,10 +483,12 @@ def main() -> None:
     parser.add_argument('--lab', required=True, type=Path,
                         help='Directory containing a physical app/VRoidStudio.exe copy')
     parser.add_argument('--variant', choices=['F00', 'M00'], default='F00')
+    parser.add_argument('--profile', choices=PROFILES, default='full',
+                        help='Tool registry: full (default), compact character editing, or hair only')
     parser.add_argument('--model', type=Path,
                         help='Optional .vroid already inside the lab; otherwise creates a new model')
     args = parser.parse_args()
-    create_server(args.lab, args.variant, args.model).run(transport='stdio')
+    create_server(args.lab, args.variant, args.model, profile=args.profile).run(transport='stdio')
 
 
 if __name__ == '__main__':

@@ -29,6 +29,13 @@ def register(mcp, read):
                'fallback': requested.split('-')[0] not in {'en', 'zh'}}
         if topic in GUIDES:
             out['guide'] = GUIDES[topic][lang == 'zh']
+            if topic == 'session' and mcp._tool_manager.get_tool('return_to_main_menu') is None:
+                out['guide'] = (
+                    '先用 save_as 另存。用 open_character 打开副本内的角色，或用 restart_session 重启副本。'
+                    '两者都要求显式传入 discard_unsaved=true。连接已有窗口或使用主菜单请切换到 full 模式。'
+                    if lang == 'zh' else
+                    'Save with save_as first. Use open_character to open a lab model or restart_session to '
+                    'restart the copy. Both require discard_unsaved=true. Use the full profile for menu or attach tools.')
             out['topics'] = [*GUIDES, 'tools']
             if topic == 'migration':
                 matrix = Path(__file__).resolve().parents[1] / 'MIGRATION.md'

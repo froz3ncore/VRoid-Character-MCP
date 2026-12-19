@@ -23,7 +23,10 @@ function fixture(options={}) {
             if(writes.length===options.failAt)throw Error('injected point failure');
             writes.push([scope,strand,index,structuredClone(point)]);
             const s=groups.find(g=>g.scope===scope).strands.find(s=>s.id===strand);
-            if(!options.noop)s.points[index]={...structuredClone(point),point:point.point.map(Math.fround)};
+            if(!options.noop){
+                const {rotateNormal,...fields}=structuredClone(point);
+                s.points[index]={...fields,point:point.point.map(Math.fround)};
+            }
             if(options.invalidateAt===writes.length)invalid=true;
         },
         clone(_,category,scope,onInvoke){onInvoke?.();cloneCalls++; for(let i=0;i<(options.added??1);i++){
@@ -36,6 +39,33 @@ function fixture(options={}) {
     return {api:createHairGroupApi({adapter}),groups:()=>groups,writes:()=>writes,clones:()=>cloneCalls};
 }
 const args={expected_model:'fresh',category:'HairFront',scope:'t/g'};
+{
+    const group=original(),strand='t/g/a';
+    for(const p of group.strands[0].points)p.normal=[0,0,1];
+    const changes=[{strand,index:1,point:[.5,0,0],normal:[0,1,0]},
+                   {strand,index:2,point:[0,1,2],normal:[0,1,0]}];
+    const request={...args,baseline:structuredClone(group),changes};
+    for(const patch of [{baseline:original()},{changes:[...changes,changes[0]]},
+        ...[{index:0},{strand:'unknown'},{point:[0,NaN,0]},{normal:[0,0,0]}].map(bad=>({
+            changes:[changes[0],{...changes[1],...bad}]}))]){
+        const f=fixture({group:structuredClone(group)});
+        const r=f.api.operations.shape_brush_hair({...request,...patch});
+        assert.equal(r.ok,false);assert.equal(r.uncertain,false);assert.equal(f.writes().length,0);
+    }
+    for(const options of [{},{failAt:1},{noop:true}]){
+        const f=fixture({group:structuredClone(group),...options});
+        const r=f.api.operations.shape_brush_hair(request);
+        if(options.failAt){
+            assert.equal(r.partial,true);assert.equal(r.uncertain,true);assert.equal(r.verified_points.length,1);
+        }else if(options.noop){
+            assert.equal(r.ok,false);assert.match(r.error,/MISMATCH/);assert.equal(r.uncertain,true);
+        }else{
+            assert.equal(r.ok,true,r.error);assert.equal(r.affected_points,2);
+            assert.deepEqual(f.groups()[0].strands[0].points[0],group.strands[0].points[0]);
+            assert.deepEqual(f.groups()[0].strands[0].points[1].uv,group.strands[0].points[1].uv);
+        }
+    }
+}
 for(const factor of [.5,2,1]){
     const f=fixture(), before=original(), result=f.api.operations.scale_brush_hair({...args,factor});
     assert.equal(result.ok,true); assert.equal(result.command_count,3);assert.equal(result.affected_strands,factor===1?0:2);

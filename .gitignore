@@ -82,6 +82,7 @@ docs/
 # Local development scratch and versioned migration designs
 temp/
 !/docs/
+!/docs/hair-flow.md
 !/docs/superpowers/
 !/docs/superpowers/**/
 !/docs/superpowers/**/*.md

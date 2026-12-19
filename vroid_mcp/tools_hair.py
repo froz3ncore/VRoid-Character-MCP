@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from .tool_models import HairColorChange
+from .hair_flow import FlowShape
 
 CATEGORIES = ('HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege')
 ASSEMBLIES = Literal['VRoid.Studio', 'VRoidCore', 'VRoid.UI', 'UnityEngine.CoreModule', 'VRM10']
@@ -60,6 +61,25 @@ def register(ready_tool, runtime, lab, read, edit):
         receipts identify completed points; never blindly retry those operations.
         """
         return await runtime.scale_brush_hair(expected_model, category, scope, factor)
+
+    @ready_tool(annotations=edit, copy_only=True)
+    async def shape_brush_hair(
+        expected_model: str, category: HairPathCategory, scope: str,
+        strand_ids: list[str] = Field(min_length=1, max_length=32),
+        shape: FlowShape | None = None,
+        apply_preview: str | None = Field(default=None, pattern='^[0-9a-f]{64}$'),
+    ) -> dict:
+        """Analyze, preview or apply edits to ordered brush strand IDs from one list_hair_groups scope.
+
+        Omit shape for turns and translation-independent shape similarity. Supply shape for a
+        numeric preview. Repeat the identical request with apply_preview=preview_sha256 to write.
+        start/end are arc fractions. Pin tips by default. shift_mm, total spread_mm (first to
+        last) and wave_mm follow the normalized guide-local axis. stagger_deg offsets wave phase
+        per strand. lift_mm follows native normals and twist_deg rotates them around the spine.
+        Roots and UVs stay fixed. No mesh splitting or automatic save. Copy only. Partial or
+        uncertain writes must not be retried. Inspect screenshots before judging appearance.
+        """
+        return await runtime.shape_brush_hair(expected_model, category, scope, strand_ids, shape, apply_preview)
 
     @ready_tool(annotations=edit)
     async def clone_brush_hair(expected_model: str, category: str, scope: str,

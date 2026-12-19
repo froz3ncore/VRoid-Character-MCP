@@ -1,0 +1,336 @@
+"""Offline geometry probes for VRoid VRM 1.0 exports. All internal coordinates are mm."""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .garments.analyzer import _node_local_matrix
+from .garments.extractor import classify_material_semantic
+from .garments.glb_reader import read_glb
+
+
+def sections(triangles, y):
+    """Intersect y=constant with the mesh. Half-open rule at shared vertices."""
+    h = triangles[:, :, 1]
+    ids = np.flatnonzero((h.min(axis=1) <= y) & (h.max(axis=1) > y))
+    a = triangles[ids]
+    b = np.roll(a, -1, axis=1)
+    edge = (a[:, :, 1] <= y) != (b[:, :, 1] <= y)
+    start, delta = a[edge], (b-a)[edge]
+    fraction = (y-start[:, 1]) / delta[:, 1]
+    return ids, (start + fraction[:, None]*delta).reshape(-1, 2, 3)
+
+
+def _candidates(tris, layers):
+    # Sweep the longest axis then reject disjoint boxes on either other axis.
+    low, high = tris.min(axis=1), tris.max(axis=1)
+    axis = int(np.argmax(np.ptp(low, axis=0)))
+    order = np.argsort(low[:, axis])
+    stop = np.searchsorted(low[order, axis], high[order, axis], side='right')
+    lengths = stop - np.arange(1, len(order)+1)
+    prefix = np.r_[0, lengths.cumsum()]
+    if prefix[-1] > 150_000_000:
+        raise ValueError('Excessive triangle overlap in sweep. Reduce the export mesh.')
+    for offset in range(0, prefix[-1], 200_000):
+        k = np.arange(offset, min(offset+200_000, prefix[-1]))
+        i = np.searchsorted(prefix, k, side='right') - 1
+        a, b = order[i], order[i+1+k-prefix[i]]
+        keep = (layers[a] != layers[b]) & (low[a] <= high[b]).all(1) & (low[b] <= high[a]).all(1)
+        if keep.any():
+            yield a[keep], b[keep]
+
+
+def _proper_segments(a, b):
+    """Strict transverse intersections only. Ignore tangencies and coplanar overlap."""
+    eps = 1e-6
+
+    def normal(t):
+        n = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-20)
+
+    na, nb = normal(a), normal(b)
+    da = np.einsum('ijk,ik->ij', a-b[:, :1], nb)
+    db = np.einsum('ijk,ik->ij', b-a[:, :1], na)
+    axis = np.cross(na, nb)
+    length = np.linalg.norm(axis, axis=1)
+    valid = (length > 1e-8)
+    for d in (da, db):
+        valid &= (d.min(1) < -eps) & (d.max(1) > eps)
+    ids = np.flatnonzero(valid)
+    direction = axis[ids] / length[ids, None]
+
+    def interval(t, d):
+        t, d = t[ids], d[ids]
+        cross = (d > 0) != (np.roll(d, -1, axis=1) > 0)
+        u = d[cross] / (d - np.roll(d, -1, axis=1))[cross]
+        ends = (t[cross] + u[:, None]*(np.roll(t, -1, axis=1)-t)[cross]).reshape(-1, 2, 3)
+        projection = np.einsum('ijk,ik->ij', ends, direction)
+        return projection.min(1), projection.max(1), ends[:, 0], projection[:, 0]
+
+    lo, hi, origin, proj = interval(a, da)
+    q, r, _, _ = interval(b, db)
+    left, right = np.maximum(lo, q), np.minimum(hi, r)
+    hit = right-left > eps
+    endpoints = origin[:, None] + (np.stack([left, right], 1)-proj[:, None])[:, :, None]*direction[:, None]
+    return ids[hit], endpoints[hit]
+
+
+def crossings(tris, layers):
+    pieces, pairs = [], []
+    for a, b in _candidates(tris, layers):
+        ids, seg = _proper_segments(tris[a], tris[b])
+        if len(ids):
+            pairs.append(np.column_stack((a[ids], b[ids])))
+            pieces.append(seg)
+    if not pairs:
+        return np.empty((0, 2), int), np.empty((0, 2, 3))
+    return np.concatenate(pairs), np.concatenate(pieces)
+
+
+def _world_matrices(doc):
+    nodes = doc['nodes']
+    roots = doc['scenes'][doc.get('scene', 0)]['nodes']
+    stack = [(i, np.eye(4)) for i in roots]
+    result = {}
+    while stack:
+        i, parent = stack.pop()
+        if i in result:
+            raise ValueError('Repeated scene node')
+        node = nodes[i]
+        result[i] = parent @ _node_local_matrix(node)
+        stack.extend((child, result[i]) for child in node.get('children', []))
+    return result
+
+
+def _positions(glb, world, i, attrs):
+    """Evaluate linear skinning at the exported default pose."""
+    doc = glb.gltf
+    node = doc['nodes'][i]
+    xyz = glb.read_accessor(attrs['POSITION']).astype(float)
+    if xyz.shape[1] != 3 or not np.isfinite(xyz).all():
+        raise ValueError('Invalid vertex positions')
+    if 'skin' not in node:
+        return xyz @ world[i][:3, :3].T + world[i][:3, 3]
+    skin = doc['skins'][node['skin']]
+    inverse = glb.read_accessor(skin['inverseBindMatrices'])
+    if len(inverse) != len(skin['joints']) or not len(inverse):
+        raise ValueError('Invalid inverse bind matrix count')
+    bind = np.array([world[j] @ row.reshape(4, 4).T for j, row in zip(skin['joints'], inverse)])
+    ids = glb.read_accessor(attrs['JOINTS_0'])
+    weights = glb.read_accessor(attrs['WEIGHTS_0']).astype(float)
+    if ('JOINTS_1' in attrs or 'WEIGHTS_1' in attrs or ids.dtype.kind != 'u' or
+            ids.shape != (len(xyz), 4) or weights.shape != ids.shape or np.any(ids >= len(bind)) or
+            not np.isfinite(weights).all() or np.any(weights < 0) or np.any(weights.sum(1) <= 0)):
+        raise ValueError('Expected four valid joint weights per vertex')
+    weights /= weights.sum(axis=1, keepdims=True)
+    out = np.zeros_like(xyz)
+    for column in range(4):
+        matrix = bind[ids[:, column]]
+        out += weights[:, column, None]*(np.einsum('ijk,ik->ij', matrix[:, :3, :3], xyz) + matrix[:, :3, 3])
+    return out
+
+
+@dataclass
+class Geometry:
+    triangles: np.ndarray
+    labels: np.ndarray
+    parts: list
+    head_mm: np.ndarray
+    eye_y: float
+    digest: str
+
+
+def load_geometry(path: Path):
+    glb = read_glb(path)
+    doc = glb.gltf
+    if 'VRMC_vrm' not in doc.get('extensions', {}):
+        raise ValueError('Expected a VRoid VRM 1.0 export')
+    world = _world_matrices(doc)
+    bones = doc['extensions']['VRMC_vrm']['humanoid']['humanBones']
+
+    def landmark(name):
+        if name not in bones or bones[name]['node'] not in world:
+            raise ValueError('Missing landmark: ' + name)
+        return world[bones[name]['node']][:3, 3] * 1000
+
+    head = landmark('head')
+    eyes = (landmark('leftEye') + landmark('rightEye')) / 2 - head
+    if not (eyes[1] > 0 and eyes[2] > 0 and landmark('neck')[1] < head[1]):
+        raise ValueError('Expected upright Y with face toward +Z')
+    parts, triangles, labels = [], [], []
+    count = 0
+    for i in sorted(world):
+        node = doc['nodes'][i]
+        if 'mesh' not in node:
+            continue
+        mesh = doc['meshes'][node['mesh']]
+        if any(node.get('weights', mesh.get('weights', []))):
+            raise ValueError('Default morph weights must be zero')
+        cache = {}
+        for j, p in enumerate(mesh['primitives']):
+            material = doc['materials'][p['material']]['name'] if 'material' in p else ''
+            name = node.get('name', str(i))
+            role, _ = classify_material_semantic(material, name, j)
+            attrs = p['attributes']
+            key = tuple(sorted(attrs.items()))
+            if key not in cache:
+                cache[key] = _positions(glb, world, i, attrs)*1000 - head
+            xyz = cache[key]
+            idx = glb.read_accessor(p['indices']).ravel() if 'indices' in p else np.arange(len(xyz))
+            if len(idx) % 3 or not len(idx) or idx.max() >= len(xyz) or not np.isfinite(xyz).all():
+                raise ValueError('Invalid triangle data')
+            tri = xyz[idx.reshape(-1, 3)]
+            count += len(tri)
+            if count > 300_000 or len(parts) >= 1024:
+                raise ValueError('Expected a standard VRoid export under 300k triangles and 1024 parts')
+            labels.append(np.full(len(tri), len(parts), dtype=int))
+            parts.append(dict(node=i, name=name, primitive=j, material=material, role=role,
+                              hair=role in ('hair', 'hair_back'), triangles=len(tri)))
+            triangles.append(tri)
+    if not any(p['hair'] for p in parts):
+        raise ValueError('Hair materials not found. Export with unmerged VRoid materials.')
+    return Geometry(np.concatenate(triangles), np.concatenate(labels), parts, head, float(eyes[1]), glb.sha256)
+
+
+@dataclass
+class Grid:
+    x: np.ndarray
+    y: np.ndarray
+    pitch: float
+
+    @classmethod
+    def around(cls, models, pitch=1.0):
+        if not .5 <= pitch <= 4:
+            raise ValueError('Pixel pitch must be 0.5–4 mm')
+        extents = []
+        for model in models:
+            hair = np.array([p['hair'] for p in model.parts])[model.labels]
+            points = model.triangles[hair, :, :2].reshape(-1, 2)
+            extents.extend([points.min(0), points.max(0)])
+        left, bottom = np.floor(np.min(extents, axis=0)/pitch)-5
+        right, top = np.ceil(np.max(extents, axis=0)/pitch)+5
+        if max(right-left, top-bottom) > 3200 or (right-left)*(top-bottom) > 4e6:
+            raise ValueError('Hair bounds too large. Check mesh units or increase pitch.')
+        return cls((np.arange(left, right)+.5)*pitch, (np.arange(top, bottom, -1)-.5)*pitch, pitch)
+
+
+def raster(tris, grid):
+    """Nearest Z from the back per projected cell. Two-sided opaque triangle geometry."""
+    width, height = len(grid.x), len(grid.y)
+    depth = np.full(width*height, np.inf)
+    xy = (tris[:, :, :2]-[grid.x[0], grid.y[0]])/[grid.pitch, -grid.pitch]
+    low = np.maximum(np.ceil(xy.min(1)), 0).astype(int)
+    high = np.minimum(np.floor(xy.max(1)), [width-1, height-1]).astype(int)
+    size = np.maximum(high-low+1, 0)
+    prefix = np.r_[0, np.prod(size, axis=1).cumsum()]
+    if prefix[-1] > 100_000_000:
+        raise ValueError('Projected triangle budget exceeded')
+    for offset in range(0, prefix[-1], 120_000):
+        k = np.arange(offset, min(offset+120_000, prefix[-1]))
+        idx = np.searchsorted(prefix, k, side='right')-1
+        v, u = np.divmod(k-prefix[idx], size[idx, 0])
+        x, y = low[idx, 0]+u, low[idx, 1]+v
+        p, q, r = xy[idx].transpose(1, 2, 0)
+        ax, ay = q-p
+        bx, by = r-p
+        det = ax*by-ay*bx
+        dx, dy = x-p[0], y-p[1]
+        good = np.abs(det) > 1e-10
+        den = np.where(good, det, 1.)
+        a, b = (dx*by-dy*bx)/den, (ax*dy-ay*dx)/den
+        inside = good & (a >= -1e-9) & (b >= -1e-9) & (a+b <= 1+1e-9)
+        z0, z1, z2 = tris[idx, :, 2].T
+        z = z0 + a*(z1-z0) + b*(z2-z0)
+        np.minimum.at(depth, (y*width+x)[inside], z[inside])
+    return depth.reshape(height, width)
+
+
+def project(model, grid, exclude=()):
+    shape = (len(grid.y), len(grid.x))
+    nearest, backing = np.full(shape, np.inf), np.full(shape, np.inf)
+    top, under = np.full(shape, -1, dtype=int), np.full(shape, -1, dtype=int)
+    layers = np.zeros(shape, dtype=np.uint16)
+    skin = np.full(shape, np.inf)
+    for idx, part in enumerate(model.parts):
+        if idx in exclude:
+            continue
+        depth = raster(model.triangles[model.labels == idx], grid)
+        if part['hair']:
+            layers += np.isfinite(depth)
+            closer = depth < nearest
+            nearest[closer], top[closer] = depth[closer], idx
+        else:
+            if part['role'] in ('body_skin', 'face_skin'):
+                np.minimum(skin, depth, out=skin)
+            closer = depth < backing
+            backing[closer], under[closer] = depth[closer], idx
+    visible = nearest < backing
+    # Count only internal openings between hair silhouettes in the same scanline.
+    inside = np.logical_or.accumulate(visible, 1) & np.logical_or.accumulate(visible[:, ::-1], 1)[:, ::-1]
+    scalp = (skin < 0) & (grid.y[:, None] >= model.eye_y)
+    return dict(top=top, under=under, visible=visible, depth=nearest, backing=backing,
+                layers=layers, gap=inside & ~visible, scalp=scalp, covered=nearest < skin)
+
+
+def _area(mask, grid):
+    return round(float(np.count_nonzero(mask)*grid.pitch**2), 3)
+
+
+def _opening_rows(mask, view, grid, parts):
+    rows = []
+    for row in np.flatnonzero(mask.any(axis=1)):
+        changes = np.diff(np.r_[0, mask[row], 0].astype(int))
+        for start, end in zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1)):
+            ids = view['under'][row, start:end]
+            target = Counter((parts[i]['material'] if i >= 0 else 'background') for i in ids)
+            def neighbor(col):
+                if 0 <= col < mask.shape[1] and view['visible'][row, col]:
+                    return int(view['top'][row, col])
+                return None
+            rows.append(dict(x_mm=float(grid.x[start]), y_mm=float(grid.y[row]),
+                             minus_x_part=neighbor(start-1), plus_x_part=neighbor(end),
+                             width_mm=float((end-start)*grid.pitch), behind=dict(target)))
+    return rows
+
+
+def summarize(model, grid, view, focus, baseline=None):
+    focus_mask = ((grid.y[:, None] >= focus[0]) & (grid.y[:, None] <= focus[1]) &
+                  (np.abs(grid.x) <= focus[2]))
+    gap = view['gap'] & focus_mask
+    scalp = view['scalp']
+    scalp_area = _area(scalp, grid)
+    covered = _area(scalp & view['covered'], grid)
+    hair = np.array([p['hair'] for p in model.parts])[model.labels]
+    tri = model.triangles[hair]
+    labels = model.labels[hair]
+    pairs, seg = crossings(tri, labels)
+    pair_ids = np.sort(labels[pairs], axis=1)
+    counts = Counter(map(tuple, pair_ids.tolist()))
+    distances = np.linalg.norm(seg[:, 0]-seg[:, 1], axis=1)
+    lengths = Counter()
+    for pair, length in zip(pair_ids.tolist(), distances.tolist()):
+        lengths[tuple(pair)] += length
+    details = [dict(parts=list(pair), segment_count=counts[pair], length_mm=round(length, 4))
+               for pair, length in lengths.most_common()]
+    rows = _opening_rows(gap, view, grid, model.parts)
+    main = dict(sha256=model.digest, head_mm=model.head_mm.tolist(), eye_y_mm=model.eye_y,
+                parts=model.parts, hair_triangles=len(tri), hair_primitives=len(np.unique(labels)),
+                scalp_projection_mm2=scalp_area, scalp_uncovered_mm2=round(scalp_area-covered, 3),
+                scalp_covered_percent=round(100*covered/scalp_area, 3) if scalp_area else None,
+                gap_mm2=_area(gap, grid), openings=rows,
+                max_gap_mm=max((r['width_mm'] for r in rows), default=0),
+                no_hair_mm2=_area(gap & (view['layers']==0), grid),
+                backing_mm2={str(i): _area(gap & (view['under']==i), grid) for i in np.unique(view['under'][gap])},
+                inter_part_crossings=details, crossing_length_mm=round(float(distances.sum()), 3),
+                triangle_pairs=len(pairs))
+    if baseline is not None:
+        added = gap & baseline['visible']
+        closed = view['visible'] & baseline['gap'] & focus_mask
+        main.update(previous_cover_mm2={str(i): _area(added & (baseline['top']==i), grid)
+                                       for i in np.unique(baseline['top'][added])},
+                    new_gap_mm2=_area(added, grid), closed_gap_mm2=_area(closed, grid),
+                    new_openings=_opening_rows(added, view, grid, model.parts))
+    return main, pair_ids, seg
