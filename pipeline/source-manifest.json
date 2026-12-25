@@ -2,7 +2,7 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 555,
- "total_bytes": 4175739,
+ "total_bytes": 4176094,
  "tool_count": 170,
  "toolset_hash": "sha256:1c95bafd0f4b4b22517892b8a67e3911209d6e91f68b61f33f416aa6a209a76c",
  "files": [
@@ -28,8 +28,8 @@
   },
   {
    "path": "BODY_PAINT.md",
-   "bytes": 4464,
-   "sha256": "a7e18e648a58fd8094a05d42f2ec8d88cd8b428869211fd05b4cd6db969ebc23"
+   "bytes": 4819,
+   "sha256": "507afffa764a2d12a4cc82aac126847584186685068431291d291dd0c825f50f"
   },
   {
    "path": "CHANGELOG.md",

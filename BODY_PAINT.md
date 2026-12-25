@@ -66,6 +66,12 @@ seam before importing onto the native `BodySkin` canvas via
 It computes a bounded RGB ratio from the opaque seam bands, blends smoothly
 down the neck, and refuses to overwrite existing files.
 
+When opening the `BodySkin` canvas for that import, pass `bake_colors=true` to
+`open_texture_editor`. With `bake_colors=false`, Studio continues to interpret
+the native `BodySkin` layer stack through its skin color ramp (the default
+layer is a greyscale shading mask), which washes out imported final RGB
+textures and discards hue adjustments on export.
+
 ## Local acceptance
 
 Use a new output directory and a disposable lab.
