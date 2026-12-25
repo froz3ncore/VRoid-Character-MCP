@@ -61,6 +61,33 @@
       "sha256": "3e47ce08bfda06fcf6883857f329404e9c95e63c24db035027bc80677517c791",
       "bytes": 45658,
       "caption": "Right thumbnail orange localization test"
+    },
+    {
+      "file": "weight-templates-poses.png",
+      "source_workspace_relative": "work/visual-accept-20261225/showcase_out/weight-templates-poses.png",
+      "capture_date": "2026-12-25",
+      "kind": "procedural_blender_verification",
+      "sha256": "6c9eaf7d6c23a4280afd512b56d59a6d1bf3547c260cc69feff91845766c211a",
+      "bytes": 301743,
+      "caption": "Procedural Blender 5.2 verification of parameterized weight templates across T-Pose, Idle and Walk poses"
+    },
+    {
+      "file": "vrm-packer-outline-compare.png",
+      "source_workspace_relative": "work/visual-accept-20261225/showcase_out/vrm-packer-outline-compare.png",
+      "capture_date": "2026-12-25",
+      "kind": "procedural_blender_verification",
+      "sha256": "2ae9fc5b9fed4d9cfbaf66d344314f40820d2e37d1ec37800840dca74ffe368c",
+      "bytes": 230425,
+      "caption": "Procedural Blender 5.2 verification of single-prim VRM 1.0 packer dual outline modes"
+    },
+    {
+      "file": "hair-tuck-compare.png",
+      "source_workspace_relative": "work/visual-accept-20261225/showcase_out/hair-tuck-compare.png",
+      "capture_date": "2026-12-25",
+      "kind": "procedural_blender_verification",
+      "sha256": "f9602a6339bf4fb82af1a38d33f41c8ecc6cb4e8babdf07c493258fff595b8a7",
+      "bytes": 470810,
+      "caption": "Procedural Blender 5.2 verification of connected-component ear-tuck deformation"
     }
   ]
 }

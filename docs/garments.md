@@ -18,7 +18,11 @@
 
 鞋跟抬高时可按需启用骨架对比的 `normalize_hips_y` 和遮罩分析的 `shoes`。后者以 UV 匹配、上身偏差和脚踝范围筛查重拓扑，并把明显移动的面列为候选遮罩。仅用于已知同一体型的鞋，仍需人工复核。三角面编号绑定底身面序，禁止传给需要原生顶点编号的 `set_wear_body_occlusion`。
 
-GLB 用于外部制衣。它保留静止骨架及被引用的纹理，可能带有共享图集。没有表情库、动画和弹簧模拟，不支持拆带形态键的服装。它不能直接作为 XWear 或原生自定义物品使用。先核对源模型许可与纹理内容，按需参考 [Blender 工作流](../BLENDER_SETUP.zh-CN.md)。
+GLB 用于外部制衣。它保留静止骨架及被引用的纹理，可能带有共享图集。没有表情库、动画和弹簧模拟，不支持拆带形态键的服装。它不能直接作为 XWear 或原生自定义物品使用。先核对源模型许可与纹理内容，外部建模与 MToon 避坑原则见 [Blender 工作流](../BLENDER_SETUP.zh-CN.md#外部制衣与-mtoon-避坑原则)。
+
+如需把已按模板骨架绑定好的单表面几何（`pos_bind`、`nrm_bind`、`uv`、`joints`、`weights`、`faces`）与 MToon 贴图重新封回 VRM 1.0，可调用内部 Python 模块 `vroid_mcp.garments.vrm_packer` 的 `pack_single_prim_vrm`（以及 `compute_welded_smooth_normals`、`audit_packed_vrm`）。它直接复用模板 VRM 的节点树与逆绑定矩阵，自动切换 `uint16`/`uint32` 索引，支持 `disable_outline=True/False` 双版描边输出，并在写入后自动执行 `validate_vrm` 校验；该辅助模块不新增 MCP 工具。
+
+`vroid_mcp.garments.extractor` 在保持主 `semantic` 不变的前提下，为表面与分组摘要附加可选的 `sub_semantic` / `sub_semantics` 提示（如 `hosiery`、`bag`、`scarf`、`earclip`、`headset`、`shoe_with_sock`）。`vroid_mcp.garments.pose_fit.analyze` 可在 Python 侧传入 `category`（`tops`/`skirt`/`shoes`/`accessory_torso`/`accessory_head`）、`extra_targets` 与 `check_self_intersection=True`（UV 共点焊接后的非邻接三角面自交检测）；MCP 工具参数合同维持不变。需要给长发避让耳饰时，可使用 [`pipeline/tools/tuck_vrm_hair.py`](../pipeline/tools/tuck_vrm_hair.py) 按连通发束将遮耳发丝平移至耳背并保持头顶、刘海与鬓角不变。
 
 ## 从同一源文件批量换装
 

@@ -80,7 +80,8 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 - 每个导出 Mesh 要有 UV，且仅有一个可见的 Armature 修改器并指向所选骨架；其他修改器应先在工作副本中处理。
 - 每个顶点要有 **1～4 个有效骨骼权重**。不能靠导出自动解决无权重或过多骨骼影响。
 - 不支持实际 morph／Shape Key 导出；仅有 Basis 不等于存在可导出的表情形变。
-- 材质使用支持的不透明纯色或简单 Principled BSDF，底色可直接连接一张已保存的 sRGB 图片。复杂节点需先在副本中整理或烘焙成支持的底色；VRM 插件导入的 MToon 节点组不能直接当作受支持的 Principled 材质输出。
+- 材质使用支持的不透明纯色、简单 Principled BSDF，或 VRM 插件的 MToon 1.0／常见 MToon 节点组（提取底色因子或直连 sRGB 底色图片）。复杂节点需先在副本中整理或烘焙成支持的底色。
+- 默认保持严格模式，遇到法线／发光等未支持贴图会中止；如需忽略未支持辅助贴图并仅保留底色继续导出，可勾选 **Strip unsupported maps**（或传入 `strip_unsupported_maps=True`），并在导出结果 `warnings` 中复核被跳过的贴图。
 - 如导出 VRM 1.0 弹簧骨，使用单位骨架缩放，检查 joint、collider group 与球／胶囊碰撞体引用。导出配置不等于完成布料求解。
 
 ### 执行导出
@@ -89,7 +90,7 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 
 `Character front` 要与实际模型朝向一致：普通 Blender 朝前约定可选 `-Y`；本项目从原生采集参考生成的部分场景朝 `+X`，应选 `+X (captured VRoid reference)`。不要为了消除画面偏位而盲目更改绑定姿态。
 
-当前 0.2.0 支持静止绑定、UV0、不透明底色／直接底色图片，以及受限 VRM 1 弹簧数据。它不导出动画、morph、完整 PBR／法线／发光贴图或透明材质，也不是任意 Blender 场景的通用转换器。
+当前 0.2.0 支持静止绑定、UV0、不透明底色／直接底色图片、MToon 底色提取，以及受限 VRM 1 弹簧数据。它不导出动画、morph、完整 PBR／法线／发光贴图或透明材质，也不是任意 Blender 场景的通用转换器；勾选 `Strip unsupported maps` 仅跳过未支持辅助贴图并记录警告，不会把它们烘焙进底色。
 
 ### 在 VRoid 中验收
 
@@ -116,6 +117,19 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 | `.xroid` | VRoid 换装装配编辑文件，供保存和继续调整 |
 | `.vrm` | 角色交换与下游使用；导入引擎时继续验证材质、骨架和物理 |
 
+## 外部制衣与 MToon 避坑原则
+
+在 Blender 中原创制作或精修二次元服装并准备导出为 VRM／XWear 时，以下六条经验可减少常见返工：
+
+1. **带袖上装优先原生 90° T-Pose 建模，避免垂臂逆蒙皮**：从垂臂姿态逆蒙皮回算 T-Pose 时，肩腋权重混合处（`w ≈ 0.5`）的 LBS 混合矩阵行列式会明显收缩（典型可降至约 `0.79`），求逆会把腋下局部放大约 `1.27×`，容易在 T-Pose 鼓出双侧囊袋。应沿原生 T-Pose 水平臂骨塑形与赋权，前向蒙皮到站姿烘焙接触 AO，再回到纯净 T-Pose 导出。
+2. **优先纯净 Sub-D 精雕与刻意大褶，慎用原始布料模拟**：原始 Cloth Sim 产生的细碎褶纹和棱脊在 MToon 赛璐璐色阶和描边下容易被放大成锯齿暗斑与杂乱线条；更适合用规整四边面、轻量细分，仅在受力与堆积位置塑造宽大连贯的褶皱。
+3. **仅纯躯干配饰适合站姿逆蒙皮**：肩包、腰包等配饰在**完全不含肩/臂/手骨权重**（仅绑定 `Spine` / `Chest` / `UpperChest`）时，其混合矩阵接近刚体（`det(M)` 接近 `1.0`），站姿塑形后逆变换回绑定姿态误差极小，建议加行列式下限断言（如 `det(M).min() > 0.995`），且抬手时不会甩飞。
+4. **镜像共享 UV 部件只做单侧 AO 烘焙**：左右对称且共用同一 UV 区域的耳饰或鞋袜，双侧同时烘焙 Cycles AO 会互相覆盖污染；烘焙时仅渲染单侧网格（仍保留身体和外衣作遮挡体），另一侧复用同一贴图。
+5. **MToon 1.0 净偏移控制与低频纹理防摩尔纹**：净偏移遵循 `effective_shift = shadingShiftFactor + shift_tex * scale`；可将亮面净偏移控在接近 `0.0`、折谷压至约 `-0.22` 以防发白或死黑。高分辨率底图与法线避免叠加 1 px 高频噪点，改用低频织物纹理以防远景摩尔纹。
+6. **按目标管线选择描边模式（可导出双版）**：若目标引擎已启用全局后处理描边（如深度/法线边缘检测），正式版建议设为 `outlineWidthMode="none"` 以免重影；无全局描边的独立预览或展示版再启用 `worldCoordinates` 细描边（衣物常见约 `0.65–1.05 mm`，微距小件约 `0.38 mm`）。
+
+离线拆件后的单表面 VRM 1.0 回封可参考 [`vroid_mcp/garments/vrm_packer.py`](vroid_mcp/garments/vrm_packer.py)（见 [VRM 服装分析与批量导出](docs/garments.md)）。跨体型归一化权重模板见 [`pipeline/blender-addons/vroid_xwear_direct/weight_templates.py`](pipeline/blender-addons/vroid_xwear_direct/weight_templates.py)（支持上装原生 T-Pose、躯干配饰零臂骨与 `det(M)` 逆蒙皮守卫、颈胸配饰、头部刚性配饰、裙装及分区传权，不增加 MCP 工具）。
+
 ## 常见问题
 
 | 问题 | 先检查 |
@@ -125,7 +139,7 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 | `A Hips humanoid assignment is required` | VRM Humanoid 映射是否有效；骨架是否只是原始 Tripo 自动骨架 |
 | `Apply non-armature modifiers first` | 导出 Mesh 是否还有其他可见修改器，Armature 是否指向所选骨架 |
 | `Need 1..4 positive bone influences per vertex` | 是否存在无权重顶点或超过四个有效骨骼影响 |
-| `Only direct Principled materials supported` | 是否仍在使用 MToon 节点组或其他自定义着色器；需要整理为支持的材质 |
+| `Only direct Principled or MToon materials supported` | 是否在使用自定义着色器或程序化节点；需要整理为支持的材质，或对 MToon／Principled 的额外辅助贴图显式勾选 `Strip unsupported maps` |
 | 衣服原生导入后偏位或动作异常 | 参考底模、朝向、比例、静止绑定与权重；不能只看静态包围盒 |
 
 [返回简体中文 README](README.zh-CN.md)

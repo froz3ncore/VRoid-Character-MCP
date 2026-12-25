@@ -12,6 +12,14 @@
 | `nail-index.png` | `nail-visibility-v01` 左手食指，蓝色用于甲面定位测试 |
 | `nail-thumb.png` | 同组右手拇指，橙色用于甲面定位测试 |
 
+以下三张为 **2026-12-25** 使用 Blender 5.2 LTS 对 **原创程序化测试几何** 执行的离线视觉验证拼图（非 VRoid 原生截图，不含任何私有模型或第三方角色贴图）：
+
+| 文件 | 场景与验证范围 |
+|---|---|
+| `weight-templates-poses.png` | `weight_templates.py` 跨 T-Pose / Idle（双臂下垂 −66°）/ Walk + 抬左臂三姿态：袖上装、百褶裙随腿摆动、肩包零臂骨不拉伸、头戴配饰刚性随头 |
+| `vrm-packer-outline-compare.png` | `vrm_packer.py` 单表面回封 VRM 1.0 双版描边对比：`outlineWidthMode="none"`（左）与 `"worldCoordinates"`（右） |
+| `hair-tuck-compare.png` | `tuck_vrm_hair.py` 连通发束挂耳变形前后对比：刘海与耳前鬓角保持不动，遮耳侧发整束收至耳后露出耳饰 |
+
 妆容、美甲和服装来自不同场景，不应理解为已合并的最终角色。坐姿裙摆与部分穿插仍未解决。模型与可编辑素材没有随图发布。
 
 精确来源路径（相对于开发工作区）、SHA-256、采集记录路径见 [SOURCES.json](SOURCES.json)。工作区路径用于追溯，不是仓库内的下载链接。

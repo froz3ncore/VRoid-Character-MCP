@@ -169,6 +169,18 @@ $lab = "D:\VRoid-Character-Lab"
 
 这组颜色用于验证十根**手指**的甲面定位与 RGB 贴图导入，不是脚趾美甲，也不是最终美甲款式。原生验证中，贴图变化限制在甲面遮罩内，并完成了保存重开检查。
 
+### 外部制衣与发型辅助工具：程序化 Blender 5.2 验收
+
+以下三张拼图使用 **2026-12-25** 在 Blender 5.2 LTS 中生成的原创程序化测试几何（非 VRoid 原生截图，不含私有模型或第三方角色贴图），对应新增的无 MCP 合同变更辅助模块：
+
+![跨体型参数化权重模板三姿态验证](assets/showcase/weight-templates-poses.png)
+
+| 单表面 VRM 1.0 回封双版描边 | 连通发束挂耳变形前后 |
+|:---:|:---:|
+| ![vrm_packer.py 双版描边对比](assets/showcase/vrm-packer-outline-compare.png) | ![tuck_vrm_hair.py 挂耳变形前后对比](assets/showcase/hair-tuck-compare.png) |
+
+模块位置：[`vrm_packer.py`](vroid_mcp/garments/vrm_packer.py)、[`weight_templates.py`](pipeline/blender-addons/vroid_xwear_direct/weight_templates.py)、[`tuck_vrm_hair.py`](pipeline/tools/tuck_vrm_hair.py) 与 [`match_skin_neck_seam.py`](pipeline/tools/match_skin_neck_seam.py)（不新增 MCP 工具）。详见 [VRM 服装分析与批量导出](docs/garments.md) 与 [Blender 与 XWear 指南](BLENDER_SETUP.zh-CN.md)。
+
 ## 验证与许可
 
 在仓库根目录运行离线检查，结果写入 `checks.json`。检查覆盖 Python、JavaScript、工具参数和源码清单。

@@ -84,6 +84,21 @@ def probe_asyncio(timeout: float = 5) -> dict:
             'error': result.stderr.strip()[-1200:]}
 
 
+GARMENT_ANALYSIS_TOOLS = (
+    'inspect_vrm_garments',
+    'compare_vrm_skeletons',
+    'analyze_vrm_mask',
+    'compose_vrm_masks',
+    'extract_vrm_garment',
+    'analyze_wear_pose_fit',
+    'capture_wear_pose_fit',
+)
+GARMENT_DEPS_RECOVERY = (
+    'Reinstall numpy and pillow with the same interpreter: '
+    'python -m pip install --force-reinstall -r requirements.txt'
+)
+
+
 def probe_imports(timeout: float = 10) -> dict:
     try:
         result = subprocess.run([sys.executable, '-c', 'import frida; import mcp'],
@@ -94,6 +109,32 @@ def probe_imports(timeout: float = 10) -> dict:
         return {'state': 'unavailable', 'error': str(error)}
     return {'state': 'ok' if result.returncode == 0 else 'failed',
             'returncode': result.returncode, 'error': result.stderr.strip()[-1200:]}
+
+
+def probe_garment_deps(timeout: float = 10) -> dict:
+    """Verify numpy and Pillow can actually import and round-trip a PNG."""
+    code = (
+        'import io; '
+        'import numpy as np; '
+        'from PIL import Image; '
+        'buf = io.BytesIO(); '
+        'Image.new("RGBA", (4, 4), (10, 20, 30, 255)).save(buf, format="PNG"); '
+        'img = Image.open(io.BytesIO(buf.getvalue())); '
+        'img.load(); '
+        'arr = np.asarray(img); '
+        'assert arr.shape == (4, 4, 4) and int(arr[0, 0, 3]) == 255; '
+        'print("GARMENT_DEPS_OK")'
+    )
+    try:
+        result = subprocess.run([sys.executable, '-c', code],
+                                capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {'state': 'timeout', 'timeout_seconds': timeout}
+    except OSError as error:
+        return {'state': 'unavailable', 'error': str(error)}
+    return {'state': 'ok' if result.returncode == 0 and 'GARMENT_DEPS_OK' in result.stdout
+            else 'failed', 'returncode': result.returncode,
+            'error': result.stderr.strip()[-1200:]}
 
 
 def build_report(*, lab: Path | None = None, source: Path | None = None,
@@ -132,6 +173,21 @@ def build_report(*, lab: Path | None = None, source: Path | None = None,
         'Import Python runtime dependencies without attaching to VRoid',
         'Check the reported import error and reinstall requirements in this interpreter.',
         **imported)
+
+    garment_deps = probe_garment_deps()
+    garment_ok = garment_deps['state'] == 'ok'
+    add('dependency.garment_analysis', 'pass' if garment_ok else 'warn',
+        'Optional offline garment analysis dependencies (numpy + Pillow PNG round-trip)',
+        '' if garment_ok else GARMENT_DEPS_RECOVERY,
+        affected_tools=list(GARMENT_ANALYSIS_TOOLS), **garment_deps)
+    garment_summary = {
+        'available': garment_ok,
+        'state': garment_deps['state'],
+        'required': False,
+        'affected_tools': list(GARMENT_ANALYSIS_TOOLS),
+        'recovery': '' if garment_ok else GARMENT_DEPS_RECOVERY,
+        'detail': garment_deps,
+    }
 
     def bridge():
         package = repo / 'node_modules/frida-il2cpp-bridge'
@@ -195,6 +251,7 @@ def build_report(*, lab: Path | None = None, source: Path | None = None,
     failed = [row['code'] for row in rows if row['status'] == 'blocked']
     return {'schema': 'vroid-doctor-v1', 'project_version': __version__,
             'target_kind': 'lab' if lab is not None else 'source', 'target': str(selected),
+            'garment_analysis_deps': garment_summary,
             'checks': rows, 'ok': not failed, 'blocked_checks': failed,
             'exit_code': 1 if failed else 0,
             'scope': 'Preflight only: no app launch, native capability calls, registry writes, '

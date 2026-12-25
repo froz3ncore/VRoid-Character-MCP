@@ -18,7 +18,7 @@ from array import array
 from pathlib import Path
 from mathutils import Matrix, Vector
 from bpy_extras.io_utils import ExportHelper
-from bpy.props import StringProperty, EnumProperty
+from bpy.props import BoolProperty, StringProperty, EnumProperty
 
 bl_info = {'name':'VRoid MCP — Direct XWear (Experimental)', 'author':'VRoid MCP local prototype',
            'version':(0,2,0), 'blender':(4,2,0), 'category':'Import-Export',
@@ -95,33 +95,166 @@ def image_resource(image, texture_cache, payloads):
     return guid
 
 
-def material_resource(material, texture_cache=None, payloads=None):
+def _warn(warnings, message):
+    if warnings is not None:
+        warnings.append(message)
+
+
+def _mtoon1_tex_image(tex_info):
+    if tex_info is None:
+        return None
+    index = getattr(tex_info, 'index', None)
+    return getattr(index, 'source', None) if index is not None else None
+
+
+def _opaque_rgba(values, name):
+    rgba = list(values)
+    if len(rgba) == 3:
+        rgba.append(1.0)
+    if len(rgba) != 4 or any(not isinstance(v, (int, float)) or isinstance(v, bool)
+                             or not math.isfinite(v) or not 0.0 <= v <= 1.0 for v in rgba):
+        raise ValueError('Expected RGBA floats in 0..1: ' + name)
+    if rgba[3] < .999:
+        raise ValueError('Transparent materials require a future exporter version')
+    return rgba
+
+
+def _direct_base_color_image(link, material_name, texture_cache, payloads):
+    node = link.from_node
+    if node.type != 'TEX_IMAGE' or not node.image or link.from_socket.name != 'Color':
+        raise ValueError('Base color must be a direct image Color link: ' + material_name)
+    if node.inputs['Vector'].is_linked or node.extension != 'REPEAT' or node.projection != 'FLAT':
+        raise ValueError('Only default UV0 image sampling supported: ' + material_name)
+    if texture_cache is None or payloads is None:
+        raise ValueError('Texture export context required')
+    return node.image, image_resource(node.image, texture_cache, payloads)
+
+
+def _mtoon1_material_inputs(material, mtoon1, texture_cache, payloads, strip_unsupported_maps, warnings):
+    if getattr(mtoon1, 'alpha_mode', 'OPAQUE') != 'OPAQUE':
+        raise ValueError('Transparent materials require a future exporter version')
+    pbr = getattr(mtoon1, 'pbr_metallic_roughness', None)
+    factor = _opaque_rgba(getattr(pbr, 'base_color_factor', (1, 1, 1, 1)), material.name)
+    base_img = _mtoon1_tex_image(getattr(pbr, 'base_color_texture', None))
+    texture = None
+    if base_img is not None:
+        if texture_cache is None or payloads is None:
+            raise ValueError('Texture export context required')
+        texture = image_resource(base_img, texture_cache, payloads)
+    shade_img = _mtoon1_tex_image(getattr(mtoon1, 'shade_multiply_texture', None))
+    if shade_img is not None and shade_img != base_img:
+        if strip_unsupported_maps:
+            _warn(warnings, f'{material.name}: skipped distinct MToon shade_multiply_texture ({shade_img.name})')
+        else:
+            raise ValueError('Unsupported distinct MToon shade_multiply_texture: ' + material.name)
+    extras = (
+        ('normal_texture', _mtoon1_tex_image(getattr(mtoon1, 'normal_texture', None))),
+        ('emissive_texture', _mtoon1_tex_image(getattr(mtoon1, 'emissive_texture', None))),
+        ('metallic_roughness_texture', _mtoon1_tex_image(getattr(pbr, 'metallic_roughness_texture', None))),
+        ('shading_shift_texture', _mtoon1_tex_image(getattr(mtoon1, 'shading_shift_texture', None))),
+        ('matcap_texture', _mtoon1_tex_image(getattr(mtoon1, 'matcap_texture', None))),
+        ('rim_multiply_texture', _mtoon1_tex_image(getattr(mtoon1, 'rim_multiply_texture', None))),
+        ('outline_width_multiply_texture', _mtoon1_tex_image(getattr(mtoon1, 'outline_width_multiply_texture', None))),
+    )
+    for label, img in extras:
+        if img is not None:
+            if strip_unsupported_maps:
+                _warn(warnings, f'{material.name}: skipped unsupported MToon map {label} ({img.name})')
+            else:
+                raise ValueError('Unsupported MToon map ' + label + ': ' + material.name)
+    return factor, texture
+
+
+_MTOON_BASE_SOCKETS = ('Base Color', 'MainTexture', 'Lit Color', 'Color', 'litColorTexture', 'baseColorTexture')
+_MTOON_AUX_KEYWORDS = (
+    'normal', 'bump', 'emission', 'emissive', 'roughness', 'metallic',
+    'matcap', 'rim', 'shift', 'outline', 'shadetexture',
+)
+
+
+def _mtoon_group_inputs(material, group_node, texture_cache, payloads, strip_unsupported_maps, warnings):
+    inputs = group_node.inputs
+    alpha_sock = next((inputs.get(k) for k in ('Alpha', 'AlphaValue') if k in inputs), None)
+    if alpha_sock is not None:
+        if alpha_sock.is_linked:
+            if strip_unsupported_maps:
+                _warn(warnings, f'{material.name}: skipped linked MToon alpha input ({alpha_sock.name})')
+            else:
+                raise ValueError('Transparent materials require a future exporter version')
+        elif float(alpha_sock.default_value) < .999:
+            raise ValueError('Transparent materials require a future exporter version')
+
+    candidates = [inputs[name] for name in _MTOON_BASE_SOCKETS if name in inputs]
+    if not candidates:
+        raise ValueError('Unsupported MToon node group layout: ' + material.name)
+    base_sock = next((s for s in candidates if s.is_linked), candidates[0])
+    base_img = None
+    texture = None
+    if base_sock.is_linked:
+        base_img, texture = _direct_base_color_image(
+            base_sock.links[0], material.name, texture_cache, payloads)
+        color = [1, 1, 1, 1]
+        tint_sock = inputs.get('Color') if base_sock.name != 'Color' else None
+        if tint_sock is not None and not tint_sock.is_linked and hasattr(tint_sock, 'default_value'):
+            try:
+                color = _opaque_rgba(tint_sock.default_value, material.name)
+            except TypeError:
+                pass
+    else:
+        color = _opaque_rgba(base_sock.default_value, material.name)
+
+    for sock in inputs:
+        if sock == base_sock or not sock.is_linked:
+            continue
+        low = sock.name.lower().replace(' ', '')
+        if low in ('shadetexture', 'shademultiplytexture'):
+            from_node = sock.links[0].from_node
+            if from_node.type == 'TEX_IMAGE' and from_node.image == base_img and base_img is not None:
+                continue
+        if any(token in low for token in _MTOON_AUX_KEYWORDS):
+            if strip_unsupported_maps:
+                _warn(warnings, f'{material.name}: skipped unsupported MToon node input {sock.name}')
+            else:
+                raise ValueError('Unsupported linked ' + sock.name + ': ' + material.name)
+    return color, texture
+
+
+def material_resource(material, texture_cache=None, payloads=None, strip_unsupported_maps=False, warnings=None):
     color = list(material.diffuse_color) if material else [.9,.9,.9,1]
     texture=None
-    if material and material.use_nodes:
+    mtoon1 = getattr(getattr(material, 'vrm_addon_extension', None), 'mtoon1', None) if material else None
+    if material and mtoon1 is not None and getattr(mtoon1, 'enabled', False):
+        color, texture = _mtoon1_material_inputs(
+            material, mtoon1, texture_cache, payloads, strip_unsupported_maps, warnings)
+    elif material and material.use_nodes:
         output=next((n for n in material.node_tree.nodes if n.type=='OUTPUT_MATERIAL' and n.is_active_output),None)
         if not output or not output.inputs['Surface'].is_linked:
             raise ValueError('Material has no connected output: '+material.name)
         bsdf=output.inputs['Surface'].links[0].from_node
-        if bsdf.type!='BSDF_PRINCIPLED':raise ValueError('Only direct Principled materials supported: '+material.name)
-        if bsdf:
+        if bsdf.type=='BSDF_PRINCIPLED':
             if bsdf.inputs['Alpha'].is_linked or bsdf.inputs['Alpha'].default_value<.999:
                 raise ValueError('Transparent materials require a future exporter version')
-            for key in ('Normal','Emission Color'):
-                if bsdf.inputs[key].is_linked:
+            optional_maps = ('Normal','Emission Color','Roughness','Metallic') if strip_unsupported_maps else ('Normal','Emission Color')
+            for key in optional_maps:
+                if key in bsdf.inputs and bsdf.inputs[key].is_linked:
                     n=bsdf.inputs[key].links[0].from_node
                     # Tripo imports an empty Normal Map node, which has no effect.
-                    if key!='Normal' or n.type!='NORMAL_MAP' or n.inputs['Color'].is_linked:
+                    if key=='Normal' and n.type=='NORMAL_MAP' and not n.inputs['Color'].is_linked:
+                        continue
+                    if strip_unsupported_maps:
+                        _warn(warnings, f'{material.name}: skipped unsupported linked {key}')
+                    else:
                         raise ValueError('Unsupported linked '+key+': '+material.name)
             if bsdf.inputs['Base Color'].is_linked:
-                link=bsdf.inputs['Base Color'].links[0];n=link.from_node
-                if n.type!='TEX_IMAGE' or not n.image or link.from_socket.name!='Color':
-                    raise ValueError('Base color must be a direct image Color link: '+material.name)
-                if n.inputs['Vector'].is_linked or n.extension!='REPEAT' or n.projection!='FLAT':
-                    raise ValueError('Only default UV0 image sampling supported: '+material.name)
-                if texture_cache is None or payloads is None:raise ValueError('Texture export context required')
-                texture=image_resource(n.image,texture_cache,payloads);color=[1,1,1,1]
+                _, texture = _direct_base_color_image(
+                    bsdf.inputs['Base Color'].links[0], material.name, texture_cache, payloads)
+                color=[1,1,1,1]
             else:color = list(bsdf.inputs['Base Color'].default_value)
+        elif bsdf.type=='GROUP' and bsdf.node_tree and 'mtoon' in bsdf.node_tree.name.lower():
+            color, texture = _mtoon_group_inputs(
+                material, bsdf, texture_cache, payloads, strip_unsupported_maps, warnings)
+        else:
+            raise ValueError('Only direct Principled or MToon materials supported: '+material.name)
     if color[3] < .999:
         raise ValueError('Transparent materials require a future exporter version')
     def tint(prop, rgba):
@@ -261,7 +394,8 @@ def binary_mesh(name, positions, normals, uvs, weights, bindposes, submeshes):
     return out.getvalue()
 
 
-def export_xwear(filepath, armature, meshes, item_name='Original apron', author='Local creator', coordinate_matrix=None):
+def export_xwear(filepath, armature, meshes, item_name='Original apron', author='Local creator',
+                 coordinate_matrix=None, strip_unsupported_maps=False):
     path = Path(filepath)
     if path.suffix.lower() != '.xwear': raise ValueError('Expected .xwear destination')
     if path.exists(): raise FileExistsError('Choose a new export filename: '+str(path))
@@ -291,7 +425,7 @@ def export_xwear(filepath, armature, meshes, item_name='Original apron', author=
     for b in bones:
         parent = bone_nodes[b.parent.name] if b.parent else root
         parent['Children'].append(bone_nodes[b.name])
-    resources, components, payloads, details, textures = {}, [], {}, [], {}
+    resources, components, payloads, details, textures, warnings = {}, [], {}, [], {}, []
     for obj in meshes:
         if obj.type != 'MESH': raise ValueError('Expected mesh objects')
         if obj.data.shape_keys and len(obj.data.shape_keys.key_blocks)>1:
@@ -306,7 +440,10 @@ def export_xwear(filepath, armature, meshes, item_name='Original apron', author=
         mats = []
         for material in slots:
             key = material.name if material else '__default__'
-            if key not in resources: resources[key] = material_resource(material,textures,payloads)
+            if key not in resources:
+                resources[key] = material_resource(
+                    material, textures, payloads,
+                    strip_unsupported_maps=strip_unsupported_maps, warnings=warnings)
             mats.append(resources[key]['Guid'])
         geometry = [[],[],[],[]]
         positions,normals,uvs,weights = geometry
@@ -388,7 +525,8 @@ def export_xwear(filepath, armature, meshes, item_name='Original apron', author=
     finally:
         if temporary.exists(): temporary.unlink()
     return {'path':str(path),'resource_guid':resource_id,'meshes':details,'bones':len(bones),
-            'textures':len(textures),'spring':spring_summary,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
+            'textures':len(textures),'spring':spring_summary,'warnings':warnings,
+            'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
             'limitations':['opaque colors or direct sRGB base-color images','no morphs/animation/PBR maps','native validation required']}
 
 
@@ -402,6 +540,10 @@ class EXPORT_SCENE_OT_vroid_mcp_xwear(bpy.types.Operator,ExportHelper):
     front_axis: EnumProperty(name='Character front',items=[
         ('NEGATIVE_Y','-Y (standard Blender)','Character faces Blender -Y'),
         ('POSITIVE_X','+X (captured VRoid reference)','Character faces Blender +X')],default='NEGATIVE_Y')
+    strip_unsupported_maps: BoolProperty(
+        name='Strip unsupported maps',
+        description='Skip unsupported Normal/Emission/Roughness/MToon auxiliary maps and record warnings',
+        default=False)
 
     def execute(self,context):
         rigs = [o for o in context.selected_objects if o.type=='ARMATURE']
@@ -409,9 +551,13 @@ class EXPORT_SCENE_OT_vroid_mcp_xwear(bpy.types.Operator,ExportHelper):
         try:
             if len(rigs)!=1: raise ValueError('Select exactly one armature and its garment meshes')
             coord=Matrix(((0,-1,0,0),(0,0,1,0),(1,0,0,0),(0,0,0,1))) if self.front_axis=='POSITIVE_X' else COORD
-            export_xwear(self.filepath,rigs[0],meshes,self.item_name,self.creator,coordinate_matrix=coord)
+            result = export_xwear(self.filepath,rigs[0],meshes,self.item_name,self.creator,
+                                  coordinate_matrix=coord,
+                                  strip_unsupported_maps=self.strip_unsupported_maps)
         except Exception as error:
             self.report({'ERROR'},str(error)); return {'CANCELLED'}
+        if result['warnings']:
+            self.report({'WARNING'}, 'Skipped unsupported maps: ' + '; '.join(result['warnings']))
         self.report({'INFO'},'Experimental XWear written; validate in VRoid before use')
         return {'FINISHED'}
 

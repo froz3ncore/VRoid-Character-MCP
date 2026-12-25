@@ -33,6 +33,39 @@ _SEMANTIC_RULES: list[tuple[str, re.Pattern[str]]] = [
 
 _CLOTH_SEMANTICS = {"tops", "bottoms", "onepiece", "shoes", "inner", "accessory"}
 
+_SUB_SEMANTIC_RULES: dict[str, list[tuple[str, re.Pattern[str]]]] = {
+    "inner": [
+        ("hosiery", re.compile(r"(?:^|[_ -])(?:socks?|tights|stockings?|pantyhose|hosiery|kneesocks?)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("inner_top", re.compile(r"(?:^|[_ -])innertop(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("inner_bottom", re.compile(r"(?:^|[_ -])innerbottom(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("underwear", re.compile(r"(?:^|[_ -])underwear(?=[_ -]|\d|\b)", re.IGNORECASE)),
+    ],
+    "accessory": [
+        ("bag", re.compile(r"(?:^|[_ -])(?:bag|backpack|satchel|purse|pouch)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("scarf", re.compile(r"(?:^|[_ -])(?:scarf|muffler|shawl)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("earclip", re.compile(r"(?:^|[_ -])(?:earclip|earcuff|earring)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("headset", re.compile(r"(?:^|[_ -])(?:headset|headphone|headphones)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("necktie", re.compile(r"(?:^|[_ -])(?:necktie|bowtie|tie)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("ribbon", re.compile(r"(?:^|[_ -])(?:ribbon|bow)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("glasses", re.compile(r"(?:^|[_ -])(?:glasses|eyewear)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+        ("headwear", re.compile(r"(?:^|[_ -])(?:headwear|hat|cap|beret|hairband|headband)(?=[_ -]|\d|\b)", re.IGNORECASE)),
+    ],
+    "shoes": [
+        ("shoe_with_sock", re.compile(r"(?:socks?|boot[_ -]?sock)", re.IGNORECASE)),
+    ],
+}
+
+
+def classify_sub_semantic(material_name: str, semantic: str) -> str | None:
+    """Return an optional non-breaking sub-category hint for a garment surface."""
+    rules = _SUB_SEMANTIC_RULES.get(semantic)
+    if not rules:
+        return None
+    for label, pattern in rules:
+        if pattern.search(material_name):
+            return label
+    return "footwear" if semantic == "shoes" else None
+
 
 def classify_material_semantic(
     material_name: str,
@@ -236,6 +269,7 @@ def extract_vrm_report(
                 surf_idx,
                 manual_mapping=manual_mapping,
             )
+            sub_semantic = classify_sub_semantic(mat_info["material_name"], semantic)
 
             used_bones, used_bone_count, used_bind_indices = _surface_used_bones(
                 glb, skin_joint_names, prim, idx_arr, loc
@@ -247,6 +281,7 @@ def extract_vrm_report(
                 "mesh_index": mesh_idx,
                 "surface_index": surf_idx,
                 "semantic": semantic,
+                "sub_semantic": sub_semantic,
                 "resolution_source": resolution_source,
                 "material": mat_info,
                 "vertex_count": int(len(pos_all)),
@@ -349,8 +384,10 @@ def extract_vrm_report(
     grouped_items: dict[str, dict[str, Any]] = {}
     for sem, surfs in sorted(semantic_groups.items()):
         union_bones = sorted({b for s in surfs for b in s["used_bones"]})
+        sub_semantics = sorted({s["sub_semantic"] for s in surfs if s.get("sub_semantic")})
         grouped_items[sem] = {
             "semantic": sem,
+            "sub_semantics": sub_semantics,
             "surface_count": len(surfs),
             "total_triangles": sum(s["triangle_count"] for s in surfs),
             "surface_refs": [

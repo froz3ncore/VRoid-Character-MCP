@@ -33,6 +33,7 @@ def installation(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor.importlib.metadata, 'version', doctor.REQUIRED_PACKAGES.__getitem__)
     monkeypatch.setattr(doctor, 'probe_asyncio', lambda: {'state': 'ok'})
     monkeypatch.setattr(doctor, 'probe_imports', lambda: {'state': 'ok'})
+    monkeypatch.setattr(doctor, 'probe_garment_deps', lambda: {'state': 'ok'})
     monkeypatch.setattr(doctor, 'inspect_registry', lambda: {'state': 'absent'})
     return source, repo
 
@@ -176,8 +177,46 @@ def test_diagnosing_a_missing_lab_never_creates_it(tmp_path, monkeypatch):
     lab = tmp_path / 'missing'
     monkeypatch.setattr(doctor, 'probe_asyncio', lambda: {'state': 'ok'})
     monkeypatch.setattr(doctor, 'probe_imports', lambda: {'state': 'ok'})
+    monkeypatch.setattr(doctor, 'probe_garment_deps', lambda: {'state': 'ok'})
     report = doctor.build_report(lab=lab, repo=tmp_path)
     assert not report['ok'] and not lab.exists()
+
+
+def test_garment_deps_probe_is_optional_and_reports_affected_tools(installation, monkeypatch):
+    source, repo = installation
+    monkeypatch.setattr(
+        doctor,
+        'probe_garment_deps',
+        lambda: {'state': 'failed', 'returncode': 1, 'error': 'PIL DLL load failed'},
+    )
+    report = doctor.build_report(source=source, repo=repo)
+    check = row(report, 'dependency.garment_analysis')
+    assert check['status'] == 'warn'
+    assert 'inspect_vrm_garments' in check['detail']['affected_tools']
+    assert 'requirements.txt' in check['recovery']
+    assert report['garment_analysis_deps']['available'] is False
+    assert report['garment_analysis_deps']['required'] is False
+    assert 'dependency.garment_analysis' not in report['blocked_checks']
+    if os.name == 'nt':
+        assert report['ok'] is True and report['exit_code'] == 0
+
+
+def test_garment_deps_probe_bounded_and_round_trips_real_png(monkeypatch):
+    assert doctor.probe_garment_deps()['state'] == 'ok'
+
+    def timeout(*a, **kw):
+        assert kw['timeout'] == 0.02
+        raise subprocess.TimeoutExpired(a[0], kw['timeout'])
+
+    monkeypatch.setattr(subprocess, 'run', timeout)
+    assert doctor.probe_garment_deps(.02)['state'] == 'timeout'
+    monkeypatch.setattr(
+        subprocess,
+        'run',
+        lambda *a, **kw: subprocess.CompletedProcess(a[0], 1, '', 'missing Pillow'),
+    )
+    result = doctor.probe_garment_deps()
+    assert result['state'] == 'failed' and result['error'] == 'missing Pillow'
 
 
 def test_cli_preserves_existing_report(tmp_path, monkeypatch):

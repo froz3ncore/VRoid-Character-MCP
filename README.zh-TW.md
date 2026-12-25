@@ -128,6 +128,18 @@ $lab = "D:\VRoid-Character-Lab"
 
 完整的妝容前後對照、閉眼檢查與手指美甲近景見 [簡體中文圖文說明](README.zh-CN.md#效果展示)，來源與展示範圍見 [截圖說明](assets/showcase/README.md)。
 
+### 外部製衣與髮型輔助工具：程序化 Blender 5.2 驗收
+
+以下為 **2026-12-25** 於 Blender 5.2 LTS 產生的原創程序化測試幾何驗證拼圖（非 VRoid 原生截圖，不含私有模型或第三方貼圖）：
+
+![跨體型參數化權重範本三姿態驗證](assets/showcase/weight-templates-poses.png)
+
+| 單表面 VRM 1.0 回封雙版描邊 | 連通髮束掛耳變形前後 |
+|:---:|:---:|
+| ![vrm_packer.py 雙版描邊對比](assets/showcase/vrm-packer-outline-compare.png) | ![tuck_vrm_hair.py 掛耳變形前後對比](assets/showcase/hair-tuck-compare.png) |
+
+對應輔助模組見 [VRM 服裝分析與批次匯出（簡體中文）](docs/garments.md) 與 [Blender 與 XWear 指南（簡體中文）](BLENDER_SETUP.zh-CN.md)，不新增 MCP 工具。
+
 ## 驗證與授權
 
 從專案根目錄執行離線檢查，結果寫入 `checks.json`。檢查涵蓋 Python、JavaScript、工具參數與原始碼清單。

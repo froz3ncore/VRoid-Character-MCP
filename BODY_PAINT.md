@@ -57,6 +57,15 @@ mapping is conservative; changed poses, atlas remapping or unknown bone
 identities are refused. Geometry, image ownership and dimensions are checked
 again immediately before import. Color is written only on the verified caps.
 
+## Neck seam color matching helper
+
+For matching a prepared body-skin PNG to a character's `Face_00_SKIN` neck
+seam before importing onto the native `BodySkin` canvas via
+`import_texture_layer`, run `pipeline/tools/match_skin_neck_seam.py --vrm
+<avatar.vrm> --out <matched-body.png>` (or pass `--face-png` and `--body-png`).
+It computes a bounded RGB ratio from the opaque seam bands, blends smoothly
+down the neck, and refuses to overwrite existing files.
+
 ## Local acceptance
 
 Use a new output directory and a disposable lab.

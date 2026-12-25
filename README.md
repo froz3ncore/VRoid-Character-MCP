@@ -148,6 +148,18 @@ These diagnostic colours demonstrate hand-nail masks and RGB texture import;
 they are not a finished nail-art design. More detail, including a closed-eye
 check, is in the [Chinese walkthrough](README.zh-CN.md#效果展示).
 
+### External garment & hair helpers (procedural Blender 5.2 verification)
+
+These three sheets use original procedural test geometry rendered in Blender 5.2 LTS on **2026-12-25** (not native VRoid screenshots and containing no third-party avatar assets).
+
+![Parameterized weight templates across T-Pose, Idle and Walk poses](assets/showcase/weight-templates-poses.png)
+
+| Single-prim VRM 1.0 dual outline packer | Connected-component hair ear-tuck |
+|:---:|:---:|
+| ![Dual outline comparison from vrm_packer.py](assets/showcase/vrm-packer-outline-compare.png) | ![Before and after ear-tuck comparison from tuck_vrm_hair.py](assets/showcase/hair-tuck-compare.png) |
+
+Helpers live in [`vroid_mcp/garments/vrm_packer.py`](vroid_mcp/garments/vrm_packer.py), [`pipeline/blender-addons/vroid_xwear_direct/weight_templates.py`](pipeline/blender-addons/vroid_xwear_direct/weight_templates.py), [`pipeline/tools/tuck_vrm_hair.py`](pipeline/tools/tuck_vrm_hair.py) and [`pipeline/tools/match_skin_neck_seam.py`](pipeline/tools/match_skin_neck_seam.py) without adding MCP tools. See [garment workflow (Chinese)](docs/garments.md) and [Blender setup (Chinese)](BLENDER_SETUP.zh-CN.md).
+
 ## Verification and licensing
 
 Run the offline suite from the repository root. It checks Python, JavaScript, tool schemas and the source manifest, then writes `checks.json`.
