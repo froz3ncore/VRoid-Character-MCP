@@ -1,4 +1,4 @@
-"""Tests for FB-05 pose_fit category extensions, self-intersection and sub-semantics."""
+"""Tests for pose_fit category extensions, self-intersection and sub-semantics."""
 
 from __future__ import annotations
 

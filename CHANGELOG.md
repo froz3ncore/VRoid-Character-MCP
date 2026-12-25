@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — external garment, hair and skin helpers
+
+- `vroid_mcp/diagnostics.py` adds an optional bounded `numpy` + `Pillow` PNG round-trip probe (`dependency.garment_analysis` / `garment_analysis_deps`); failures warn without blocking Studio-only preflight.
+- `vroid_mcp/garments/vrm_packer.py` packs a single skinned MToon 1.0 + `KHR_materials_unlit` surface onto a template VRM 1.0 skeleton with dynamic `inverseBindMatrices` lookup, welded smooth normals, automatic `uint16`/`uint32` indices, dual outline output (`outlineWidthMode="none"` / `"worldCoordinates"`), `validate_vrm` verification and `audit_packed_vrm()`. No MCP tools added.
+- `pipeline/blender-addons/vroid_xwear_direct/__init__.py` extracts base color from VRM Add-on `mtoon1` extensions and common MToon node groups and adds opt-in `strip_unsupported_maps` (default `False` keeps strict rejection; skips unsupported auxiliary maps with warnings when enabled; transparency and procedural shaders remain rejected).
+- `pipeline/blender-addons/vroid_xwear_direct/weight_templates.py` adds humanoid-landmark-normalized weight templates (T-Pose sleeved tops, torso-only bag with `det(M)` inverse-skin guard, neck/chest accessory, rigid Head accessory, skirt with optional `LowerLeg`, and partitioned `torso_only`/`sleeve_only` weight transfer) with Laplacian smoothing and top-4 packing.
+- `vroid_mcp/garments/pose_fit.py` keeps the default `tops` schema unchanged while adding Python-side `category` (`skirt`, `shoes`, `accessory_torso`, `accessory_head`), `extra_targets`, bone-assignment checks and UV-welded non-adjacent `check_self_intersection`. `vroid_mcp/garments/extractor.py` adds non-breaking `sub_semantic` / `sub_semantics` hints.
+- `pipeline/tools/tuck_vrm_hair.py` tucks ear-occluding hair strands behind the ears as whole connected components while skipping `HairBack` and keeping bangs and cheek locks in front. `pipeline/tools/match_skin_neck_seam.py` color-matches a body-skin PNG neck band to `Face_00_SKIN` for native layer import.
+- Added six MToon external garment-making rules in [BLENDER_SETUP.zh-CN.md](BLENDER_SETUP.zh-CN.md), documented helper entry points in [docs/garments.md](docs/garments.md) and [BODY_PAINT.md](BODY_PAINT.md), and added three original procedural Blender 5.2 verification sheets in `assets/showcase/` linked from the three READMEs.
+
+## Unreleased — Flow Hair Blender add-on
+
+- Added the standalone GPL-3.0-or-later [Flow Hair Blender add-on](docs/blender-flow-hair.md) under `pipeline/blender-addons/flow_hair/` with Blender runners `tools/build_flow_hair.py`, `tools/check_flow_hair.py` and `tools/package_flow_hair.py`. The MCP server does not load this add-on and no MCP tools were added.
+
 ## Unreleased — multi-pose garment diagnostics
 
 - Compare actual native Dress-up geometry across poses, track joint-relative drift and locate sampled contacts at shoulders, armpits, cuffs, waist and hem. Use existing capture files offline or hold selected clips in an isolated copy. See [garment diagnostics](docs/garments.md#多姿态适配诊断).

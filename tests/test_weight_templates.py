@@ -1,4 +1,4 @@
-"""Tests for parameterized cross-body-type weight templates (FB-04)."""
+"""Tests for parameterized cross-body-type weight templates."""
 
 from __future__ import annotations
 

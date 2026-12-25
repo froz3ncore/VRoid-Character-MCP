@@ -1,4 +1,4 @@
-"""Tests for FB-06 connected-component ear-tuck and skin neck-seam helpers."""
+"""Tests for connected-component ear-tuck and skin neck-seam helpers."""
 
 from __future__ import annotations
 

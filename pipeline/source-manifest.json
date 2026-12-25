@@ -2,7 +2,7 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 555,
- "total_bytes": 4173042,
+ "total_bytes": 4175739,
  "tool_count": 170,
  "toolset_hash": "sha256:1c95bafd0f4b4b22517892b8a67e3911209d6e91f68b61f33f416aa6a209a76c",
  "files": [
@@ -33,8 +33,8 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 23993,
-   "sha256": "ee413069b776108a62bb94028df7c366ca57e4e5d9489f44202eafff86d54b43"
+   "bytes": 26710,
+   "sha256": "166aea1d5bb0fb46b2ba615cb26b793e64ce84535d611bc6c4893ab45880e032"
   },
   {
    "path": "LICENSE",
@@ -1733,8 +1733,8 @@
   },
   {
    "path": "tests/test_pose_fit_categories.py",
-   "bytes": 7648,
-   "sha256": "7cd9646be30c0d44052bff8b550541c943e4776d762b94ed3084bc5e9bec58bb"
+   "bytes": 7642,
+   "sha256": "5bd77457d4cd4f97a49c7e968a8b755cc52b2544bf45155076741fbbcffe1840"
   },
   {
    "path": "tests/test_preset_catalog.py",
@@ -1843,8 +1843,8 @@
   },
   {
    "path": "tests/test_tuck_vrm_hair.py",
-   "bytes": 6103,
-   "sha256": "f597b198cc053d906dacb844aa2c1fb0d1362196841bbd2822d291bc9bfa4dac"
+   "bytes": 6097,
+   "sha256": "fa951c7b9c356c02421f2ef59073443f0c6de8a318701255a1403d2d774be053"
   },
   {
    "path": "tests/test_visual_regression.py",
@@ -1923,8 +1923,8 @@
   },
   {
    "path": "tests/test_weight_templates.py",
-   "bytes": 6951,
-   "sha256": "6bc1728519413993bc3fd8922f7276c7fc4df5c077cf043b48625ea41c7a3c7d"
+   "bytes": 6943,
+   "sha256": "4281acd0a26f6343d2a6a9b4495989cf615ad8cb0bbdce238cfca7bb4e6c33cc"
   },
   {
    "path": "tests/test_xwear_direct_materials.py",
