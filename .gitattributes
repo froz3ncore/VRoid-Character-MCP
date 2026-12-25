@@ -13,3 +13,5 @@ tools/TOOLS.md -text whitespace=trailing-space,space-before-tab,cr-at-eol
 
 # Shell and PowerShell scripts stay LF so a Linux checkout can run them.
 *.sh text eol=lf
+pipeline/blender-addons/flow_hair/tressform/*.py text eol=lf
+pipeline/blender-addons/flow_hair/COPYING -text

@@ -1,0 +1,14 @@
+Flow Hair • Blender add-on, GPL-3.0-or-later
+Copyright (c) 2026 VRoid Character MCP contributors
+Distributed without warranty. See COPYING for GNU GPL version 3.
+
+The following Python files in tressform/ are unchanged from Lynays/tressform,
+https://github.com/Lynays/tressform/tree/31421e7b1c7e21cdced8cb05cce61815ac4a9842/scripts
+SPDX-License-Identifier: GPL-3.0-or-later
+Authors: Lynays/tressform contributors
+surface.py, deform_surface.py, inspect_hair.py, inspect_repetition.py,
+measure_flow.py, render_views.py, study_layers.py
+COPYING is from that same directory. The package initializer is local.
+No Skill text, assets, configuration or reference images are included.
+The Blender add-on is an independent component. The parent repository's
+MIT license does not replace the terms in this directory.

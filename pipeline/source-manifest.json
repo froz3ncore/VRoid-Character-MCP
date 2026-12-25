@@ -1,8 +1,8 @@
 {
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
- "file_count": 528,
- "total_bytes": 3884763,
+ "file_count": 546,
+ "total_bytes": 4034005,
  "tool_count": 170,
  "toolset_hash": "sha256:1c95bafd0f4b4b22517892b8a67e3911209d6e91f68b61f33f416aa6a209a76c",
  "files": [
@@ -23,8 +23,8 @@
   },
   {
    "path": "BLENDER_SETUP.zh-CN.md",
-   "bytes": 9850,
-   "sha256": "b35d09bf3301826de85e8ba27f45280cf4bd94897b1916682096d41db4549104"
+   "bytes": 10046,
+   "sha256": "1ab1668d2d5c53c00daadabe95eeb3f6c5f69ab360bbf4998cbb080b220b4e65"
   },
   {
    "path": "BODY_PAINT.md",
@@ -43,8 +43,8 @@
   },
   {
    "path": "LICENSING.md",
-   "bytes": 5942,
-   "sha256": "531e76d882f49c5a347b8e3032564920f8d9e3997331067386c88c5c24e98c5a"
+   "bytes": 6188,
+   "sha256": "894dc03928837cc74d9b2e6d62490705005ad384aff8ae7d8ca79f9117befb46"
   },
   {
    "path": "MIGRATION.md",
@@ -53,8 +53,8 @@
   },
   {
    "path": "NOTICE",
-   "bytes": 3167,
-   "sha256": "802bf2fccd3319680077da799f3c7b6bafcceccbd6700c7918b026faceca852e"
+   "bytes": 3466,
+   "sha256": "fd4e32122c8f740db18234c40103468f5f08cb7c6ab5451699c2068c2644b5b6"
   },
   {
    "path": "PUBLIC_SAMPLE.md",
@@ -63,18 +63,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 10424,
-   "sha256": "623894789dedaf874532898c5d6b360fb932bb067633ebcfb52ed3ad62f9c079"
+   "bytes": 10627,
+   "sha256": "0b12158b0c6f7ec008324effce8b993344cb008a418e4a6e3c10577e28fbaf70"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 12732,
-   "sha256": "57684300f8b9800619f9d852ce8c118e0283f0e89f0ed1c74a37299522561785"
+   "bytes": 12927,
+   "sha256": "8493b570cbc54f38f53c3d43902ea59ec174c0b9bc1d3534856d4c52cdb7f075"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 9613,
-   "sha256": "7d526edcbc6257ad0c872e370f746bf1705154312977acc8b3f71a1cd1640265"
+   "bytes": 9802,
+   "sha256": "5a1bb9caac91f0d803233647c293991067ea6242e323e3dd97a3e817c64c1143"
   },
   {
    "path": "RECOVERY.md",
@@ -292,14 +292,19 @@
    "sha256": "58b7e2a8f40e59c7a4c894309ebcb8635c3ae918315f90843df1dc176f48d321"
   },
   {
+   "path": "docs/blender-flow-hair.md",
+   "bytes": 6474,
+   "sha256": "279307f920be4c2545d3c676e15c84d390c2250a5c2f22a97fcddd9e7cfcbd34"
+  },
+  {
    "path": "docs/garments.md",
    "bytes": 10848,
    "sha256": "2eab91669a63fb741bf1d1a34f6b86a9498f57a93bb434d4707187df044c5221"
   },
   {
    "path": "docs/hair-flow.md",
-   "bytes": 8054,
-   "sha256": "9ef45fe971943b7c999a4e69b5adb84c34fb1f3747dd2587b436bab4fe9737ac"
+   "bytes": 8211,
+   "sha256": "527abee132e23e35569072442521123d145a13ccf764d0c754fac612db7933d1"
   },
   {
    "path": "docs/native-evidence/2026-11-07-editor-catalog-session.md",
@@ -370,6 +375,76 @@
    "path": "package.json",
    "bytes": 224,
    "sha256": "4c57301b5fa96d66ef87cee252e57846ba5b66fd38a8376e53cf8d6e229ccc59"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/COPYING",
+   "bytes": 35147,
+   "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/NOTICE",
+   "bytes": 807,
+   "sha256": "c57d4142f48806c449b187629895348eb0c3de2f0d92afcf01a111c441ab8a24"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/__init__.py",
+   "bytes": 9431,
+   "sha256": "a2d3a2f33d8f3eadce90bacd833ba4bd2766d1bbdb31ef3526e63d473e817f37"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/author.py",
+   "bytes": 8450,
+   "sha256": "82c9bfed773093c8b04deb827dfed28da9794f090f7ad4a2816f82a5d1bf8aff"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/drape.py",
+   "bytes": 4616,
+   "sha256": "d0d131495081e12e595c32b375107000e49e0eb04d73d11a1be8d61fa380f36f"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/example.json",
+   "bytes": 1108,
+   "sha256": "1cb49bb838f31536e293e83a9279bf7451f4ac55f565c2468d6f87beb20f06c6"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/__init__.py",
+   "bytes": 113,
+   "sha256": "894ba0897e320b80751afc30f0ca84eb25dcd4e870ad4f324a0c246cacac3ec4"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/deform_surface.py",
+   "bytes": 7719,
+   "sha256": "7c17529834cc1f976a4afbb6b38422d05973dfe60f9f2be1099cc805875a9e36"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/inspect_hair.py",
+   "bytes": 22710,
+   "sha256": "04e3802ff73bfe982d84f792c205de37d970259df792b518e9686387d3819b26"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/inspect_repetition.py",
+   "bytes": 10398,
+   "sha256": "3ebae69c82ab3009b2e2a3bfa1fdc99914fed37361d7703e47037810f8ea8999"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/measure_flow.py",
+   "bytes": 2930,
+   "sha256": "a7bc695801a67c8dc8fbb39785117e209ce7d4b560c8151a134f42ec42faee0b"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/render_views.py",
+   "bytes": 13450,
+   "sha256": "58e35433ccba889014be8a88083a1124be4fd8fb5e08d8f85e5146fb95532e41"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/study_layers.py",
+   "bytes": 12538,
+   "sha256": "4a0d60306f7675898768cc77aed564daaf93f4accada51afefc746d2954a21dc"
+  },
+  {
+   "path": "pipeline/blender-addons/flow_hair/tressform/surface.py",
+   "bytes": 4563,
+   "sha256": "38638771cc78c14e0da1f545f35de164149e01f6a31e154c1de1e160f0f7c65d"
   },
   {
    "path": "pipeline/blender-addons/vroid_xwear_direct/__init__.py",
@@ -1847,6 +1922,11 @@
    "sha256": "792921b7ec9ee775dec665278ef93701278bd95cbfc93b615859e98ede4cedf4"
   },
   {
+   "path": "tools/build_flow_hair.py",
+   "bytes": 1780,
+   "sha256": "3ceac5b7e58e31fa5b1b10505e5d09bb6186b87b6c2124f90063fe2df163612a"
+  },
+  {
    "path": "tools/build_sample_asset.py",
    "bytes": 3784,
    "sha256": "caa80538176719f1340b5787abc53fbb6ee09a95cf41336061dac6ec5feb3fbc"
@@ -1875,6 +1955,11 @@
    "path": "tools/check_edit_sequence.py",
    "bytes": 6568,
    "sha256": "5a2fba9aecbeddeb354c532a06be76a740e62f42ef88551404c342cdd5bcd101"
+  },
+  {
+   "path": "tools/check_flow_hair.py",
+   "bytes": 3744,
+   "sha256": "488398101208bb12cef559a2265db150edc689cef2469f0ffece92b1ab6bd8db"
   },
   {
    "path": "tools/check_height_persistence.py",
@@ -1932,6 +2017,11 @@
    "sha256": "7d900576ee4867205bff24e3d0b648bcbe91e37acd1a4745b7143aa1653fdccc"
   },
   {
+   "path": "tools/package_flow_hair.py",
+   "bytes": 1768,
+   "sha256": "1b750a20f2828caf7266ed6848173748b157b432653d4bce98a86dc2a52b1aed"
+  },
+  {
    "path": "tools/replay_makeup_recipe.py",
    "bytes": 12363,
    "sha256": "2659d0f6c8957df9da410be47b0ca9d147e4f16f537a8277240c1d688a5d3523"
@@ -1953,8 +2043,8 @@
   },
   {
    "path": "tools/source_manifest.py",
-   "bytes": 6269,
-   "sha256": "8716c3c8c00e0c38cb5a89ca3eaec6f45bd008a03ecfe5e085e19324a301d44c"
+   "bytes": 6280,
+   "sha256": "b995ed434e51e42cb7212f627f771812416041467907f7a37767d80063696bcf"
   },
   {
    "path": "tools/tool_manifest.py",

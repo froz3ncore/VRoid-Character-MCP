@@ -83,6 +83,7 @@ docs/
 temp/
 !/docs/
 !/docs/hair-flow.md
+!/docs/blender-flow-hair.md
 !/docs/superpowers/
 !/docs/superpowers/**/
 !/docs/superpowers/**/*.md

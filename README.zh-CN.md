@@ -6,6 +6,8 @@
 
 Windows x64 · 本地 stdio · 开发版 `0.5.0.dev0` · [170 个工具](tools/TOOLS.md) · [MIT](LICENSE)
 
+[Flow Hair 独立 Blender 插件](docs/blender-flow-hair.md)可从曲线制作分叉宽面发片，依肩背和服装调整垂落方向。插件采用 GPL-3.0-or-later，不增加 MCP 工具。
+
 可在启动参数中追加 `--profile hair`（发型，37 个工具）或 `--profile compact`（常用编辑，64 个工具）。两者使用独立副本。默认 `full` 保留全部旧接口。[发束局部塑形、预览与工具选择](docs/hair-flow.md)
 
 [快速开始](#快速开始) · [连接已打开的窗口](#连接已打开的窗口) · [服装与动作](#服装与动作) · [效果展示](#效果展示) · [故障恢复](RECOVERY.md)

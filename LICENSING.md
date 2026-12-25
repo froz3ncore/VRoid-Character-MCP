@@ -38,8 +38,11 @@ VRM as the other gates. `REWRITE.md` records the order and the gates. The later
 
 ## What the licence covers
 
-[LICENSE](LICENSE) is the standard MIT text, unmodified, and covers the code in
-this repository. It does not grant rights to VRoid Studio, the VRM format, or
+[LICENSE](LICENSE) covers the MCP server under MIT. The separate
+[Flow Hair Blender add-on](pipeline/blender-addons/flow_hair/NOTICE) and its
+Blender runners (`tools/build_flow_hair.py` and `tools/check_flow_hair.py`)
+are GPL-3.0-or-later. See [COPYING](pipeline/blender-addons/flow_hair/COPYING).
+The server does not load the add-on. This repository grants no rights to VRoid Studio, the VRM format, or
 any character produced with this tool; those keep their own terms.
 
 `UPSTREAM.json` is kept as a **record of the original project and of what was

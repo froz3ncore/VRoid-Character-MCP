@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "guides": [
+    {
+      "name": "Broad",
+      "points": [
+        [
+          -60,
+          0,
+          260
+        ],
+        [
+          -60,
+          0,
+          -195
+        ]
+      ],
+      "settings": {
+        "width": 73,
+        "wave": 24,
+        "cycles": 1.23,
+        "roll": 14,
+        "fork": 0.57,
+        "spread": 34
+      }
+    },
+    {
+      "name": "Wisp",
+      "points": [
+        [
+          -80,
+          35,
+          238
+        ],
+        [
+          -80,
+          35,
+          -165
+        ]
+      ],
+      "settings": {
+        "width": 14,
+        "ridge": 2,
+        "wave": 52,
+        "cycles": 0.9,
+        "phase": 45,
+        "fork": 0
+      }
+    },
+    {
+      "name": "Curl",
+      "points": [
+        [
+          63,
+          0,
+          260
+        ],
+        [
+          63,
+          0,
+          -196
+        ]
+      ],
+      "settings": {
+        "width": 68,
+        "ridge": 8,
+        "wave": 20,
+        "cycles": 1.15,
+        "phase": 145,
+        "roll": -12,
+        "fork": 0.64,
+        "spread": 27
+      }
+    }
+  ]
+}

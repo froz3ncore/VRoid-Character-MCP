@@ -57,6 +57,11 @@ Third-party components and data in this repository
    Copyright (c) 2026 Karylcode under MIT.
    See licenses/karylcode-upstream-20261023.txt.
 
+Flow Hair is a separately licensed Blender add-on (GPL-3.0-or-later).
+See pipeline/blender-addons/flow_hair/NOTICE for Lynays/tressform attribution
+and the pinned source revision. The Blender build and check runners also
+carry GPL-3.0-or-later headers. The MCP server does not load this component.
+
 VRoid Studio, its assemblies and the VRM format are not distributed here.
 Character assets, textures and Blender files produced during development stay
 local and are excluded by .gitignore.

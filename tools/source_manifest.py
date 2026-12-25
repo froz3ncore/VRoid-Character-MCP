@@ -49,7 +49,7 @@ def _candidates() -> list[pathlib.Path]:
         if not base.is_dir():
             continue
         for path in base.rglob('*'):
-            if not path.is_file() or (path.suffix not in SUFFIXES and path.name not in {'LICENSE', 'NOTICE'}):
+            if not path.is_file() or (path.suffix not in SUFFIXES and path.name not in {'LICENSE', 'NOTICE', 'COPYING'}):
                 continue
             relative = path.relative_to(PROJECT)
             if relative.name in SKIP_NAMES:
