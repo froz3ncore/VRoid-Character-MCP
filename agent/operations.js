@@ -748,16 +748,19 @@ globalThis.vroid = (() => {
         }
         if(args.clean===false)throw Error('APP_FRAME_REQUIRES_START_AND_POLL');
         const qualityPlan=captureQualityPlan(size, args.quality,args),aspect=qualityPlan.output_width/qualityPlan.output_height;
+        if(args.camera&&(args.situation_framing||view==='photo'||view==='current_editor'))
+            throw Error('CAMERA_OVERRIDE_UNSUPPORTED_VIEW');
         if (view === 'photo') return photoScreenshot(m, size, args.quality,args);
         if(view==='current_editor')return editorCapture(args);
         const guideScope=cleanCaptureScope.inspect(m,{clonedCamera:true});
         const parsed = parseCaptureView(view);
-        if ((parsed.regional || args.situation_framing)
+        if ((parsed.regional || args.situation_framing || args.camera)
             && m.root.field('obsoleteLegacyPhotoBoothViewModel').value.method('get_IsActive').invoke()) {
             throw Error('RETURN_TO_EDIT_MODE_FIRST');
         }
-        const plan = args.situation_framing ? captureFraming.situationPlan(m,args.situation_framing,aspect)
+        let plan = args.situation_framing ? captureFraming.situationPlan(m,args.situation_framing,aspect)
             : parsed.regional ? captureFraming.modelPlan(m, parsed, args.framing_reference,aspect) : null;
+        if (plan && args.camera) plan = applyCameraOverride(plan, args.camera);
         const renderTexture = core('RenderTexture');
         const unityObject = core('Object');
         const previousActive = renderTexture.method('get_active').invoke();
@@ -776,11 +779,40 @@ globalThis.vroid = (() => {
             camera.method('set_allowMSAA').invoke(true);
             camera.method('set_targetTexture').invoke(capture.target);
             cleanCaptureScope.apply(camera,guideScope);
-            camera.method('set_orthographic').invoke(false);camera.method('set_fieldOfView').invoke(30);
+            let fixedPlan = plan;
+            if (!fixedPlan) {
+                const faceBounds = m.face.method('GetFaceSMR').invoke().method('get_bounds').invoke();
+                const center = faceBounds.method('get_center').invoke();
+                const extents = faceBounds.method('get_extents').invoke();
+                let x = center.field('x').value;
+                let y = center.field('y').value;
+                let z = center.field('z').value;
+                let radius = Math.max(extents.field('y').value, extents.field('x').value) * 1.8;
+                if (view.startsWith('full_')) {
+                    // The character stands on y=0: frame the feet through the top of
+                    // the head with room for the T-pose arms, whatever the height.
+                    const top = y + extents.field('y').value;
+                    y = top / 2;
+                    radius = top * .68;
+                }
+                const distance = radius / Math.min(1,aspect) / Math.tan(Math.PI / 12);
+                const diagonal = distance / Math.sqrt(2);
+                const position = view.endsWith('three_quarter') ? [x + diagonal, y, z + diagonal]
+                    : view.endsWith('front') ? [x, y, z + distance]
+                        : view.endsWith('back') ? [x, y, z - distance]
+                            : [x + distance, y, z];
+                const yaw_degrees = view.endsWith('three_quarter') ? 45
+                    : view.endsWith('front') ? 0
+                        : view.endsWith('back') ? 180 : 90;
+                fixedPlan = {schema:'vroid-fixed-framing-v1',view,target:[x,y,z],distance,position,aspect,fov_degrees:30,yaw_degrees};
+                if (args.camera) fixedPlan = applyCameraOverride(fixedPlan, args.camera);
+            }
+            const effectiveFov = fixedPlan.fov_degrees === undefined ? 30 : fixedPlan.fov_degrees;
+            camera.method('set_orthographic').invoke(false);camera.method('set_fieldOfView').invoke(effectiveFov);
             if(args.situation_framing){
-                camera.method('set_nearClipPlane').invoke(plan.near_clip);camera.method('set_farClipPlane').invoke(plan.far_clip);
-                if(Math.abs(camera.method('get_nearClipPlane').invoke()-plan.near_clip)>1e-5
-                    ||Math.abs(camera.method('get_farClipPlane').invoke()-plan.far_clip)>1e-3*Math.max(1,plan.far_clip))
+                camera.method('set_nearClipPlane').invoke(fixedPlan.near_clip);camera.method('set_farClipPlane').invoke(fixedPlan.far_clip);
+                if(Math.abs(camera.method('get_nearClipPlane').invoke()-fixedPlan.near_clip)>1e-5
+                    ||Math.abs(camera.method('get_farClipPlane').invoke()-fixedPlan.far_clip)>1e-3*Math.max(1,fixedPlan.far_clip))
                     throw Error('SITUATION_CLIP_READBACK_MISMATCH');
             }
             camera.method('ResetProjectionMatrix').invoke();
@@ -788,39 +820,15 @@ globalThis.vroid = (() => {
             if(!Number.isFinite(nativeAspect)||nativeAspect<=0)throw Error('INVALID_CAPTURE_NATIVE_ASPECT');
             // set_aspect is stripped in ed65. Its supported matrix setter gives
             // the same vertical-FOV framing at the final rectangular pixel aspect.
-            writeCaptureProjection(core,camera,args.situation_framing?situationProjection(plan):projection.map((v,i)=>i<4?v*nativeAspect/aspect:v));
+            writeCaptureProjection(core,camera,args.situation_framing?situationProjection(fixedPlan):projection.map((v,i)=>i<4?v*nativeAspect/aspect:v));
 
-            const faceBounds = m.face.method('GetFaceSMR').invoke().method('get_bounds').invoke();
-            const center = faceBounds.method('get_center').invoke();
-            const extents = faceBounds.method('get_extents').invoke();
-            let x = center.field('x').value;
-            let y = center.field('y').value;
-            let z = center.field('z').value;
-            let radius = Math.max(extents.field('y').value, extents.field('x').value) * 1.8;
-            if (view.startsWith('full_')) {
-                // The character stands on y=0: frame the feet through the top of
-                // the head with room for the T-pose arms, whatever the height.
-                const top = y + extents.field('y').value;
-                y = top / 2;
-                radius = top * .68;
-            }
-            const distance = radius / Math.min(1,aspect) / Math.tan(Math.PI / 12);
             const transform = camera.method('get_transform').invoke();
-            const diagonal = distance / Math.sqrt(2);
-            if (plan) {
-                [x, y, z] = plan.target;
-                transform.method('set_position').invoke(vector(...plan.position));
-            } else {
-                transform.method('set_position').invoke(
-                    view.endsWith('three_quarter') ? vector(x + diagonal, y, z + diagonal)
-                        : view.endsWith('front') ? vector(x, y, z + distance)
-                            : view.endsWith('back') ? vector(x, y, z - distance)
-                                : vector(x + distance, y, z));
-            }
+            const [x, y, z] = fixedPlan.target;
+            transform.method('set_position').invoke(vector(...fixedPlan.position));
             transform.method('LookAt').overload('UnityEngine.Vector3', 'UnityEngine.Vector3')
                 .invoke(vector(x, y, z), vector(0, 1, 0));
             const actualPosition=transform.method('get_position').invoke();
-            const framing=plan||{schema:'vroid-fixed-framing-v1',view,target:[x,y,z],distance,
+            const framing=plan||args.camera?fixedPlan:{schema:'vroid-fixed-framing-v1',view,target:[x,y,z],distance:fixedPlan.distance,
                 position:['x','y','z'].map(k=>actualPosition.field(k).value),aspect,fov_degrees:30};
             if(args.situation_framing)captureFraming.readback(camera,framing);
             // Existing raw previews are verified immediately before the render;
@@ -861,7 +869,7 @@ globalThis.vroid = (() => {
     const presetCatalog=createNativePresetCatalog({model:modelContext,presetEntries:collectPresets,
         helpers:groups.helpers,text,build:VROID_ASSEMBLY_SHA256,retain});
     const nativeWork=createPendingNativeWork(tasks,ordinary.nativeVrm,groups);
-    const hairGroups = createHairGroupApi({adapter:createHairGroupNative({model:modelContext,cls,text,
+    const hairGroups = createHairGroupApi({adapter:createHairGroupNative({model:modelContext,cls,core,text,
         invokeManaged,retain,state,assemblySha256:VROID_ASSEMBLY_SHA256,
         helpers:extended.hairGroupHelpers,groupHelpers:groups.helpers,
         inventory:groups.helpers.membershipInventory})});
@@ -944,7 +952,7 @@ globalThis.vroid = (() => {
     // ---------------------------------------------------------------- dispatch
     const EDIT_OPERATION = new RegExp('^(set_(face|body|clothing)_params|apply_.*preset|add_shoe_template|add_clothing_template|'
         + 'edit_hair_structure|draw_hair_strand|edit_accessories|generate_hair_bones|move_hair_strand_point|'
-        + 'duplicate_hair_strand|shape_brush_hair|scale_brush_hair|clone_brush_hair|set_procedural_hair|set_hair_material|set_hair_color|set_texture_layer_state|rename_texture_layer|delete_texture_layer|reorder_texture_layers|set_texture_layer_blend|'
+        + 'duplicate_hair_strand|shape_brush_hair|set_brush_hair_points|scale_brush_hair|clone_brush_hair|set_procedural_hair|set_hair_material|set_hair_color|set_texture_layer_state|rename_texture_layer|delete_texture_layer|reorder_texture_layers|set_texture_layer_blend|'
         + 'open_texture_editor|close_texture_editor|import_texture_layer|begin_clothing_edit|begin_hair_edit|replace_texture_layer|set_hair_material_color|save_as|undo|redo|'
         + 'preview_expression|set_group_parameters|remove_group|apply_registered_custom_item|apply_preserving_preset|restore_preset_materials|replace_part|replace_with_file|replace_with_new_character|save_character|associate_character_file|save_custom_item|custom_item_import_begin|custom_item_import_poll|preserve_attached_unsaved|enter_vrm_export)$');
     const TEXTURE_OPERATION = new RegExp('^(list_texture_|export_texture_|export_renderer_texture|'
@@ -963,7 +971,7 @@ globalThis.vroid = (() => {
             throw Error('DRESS_UP_ACTIVE: restart into ordinary editing');
         }
         const hairGroupOperation = ['list_hair_groups','get_hair_group_state','get_procedural_hair_controls','scale_brush_hair',
-            'clone_brush_hair','set_procedural_hair'].includes(name);
+            'clone_brush_hair','set_procedural_hair','set_brush_hair_points'].includes(name);
         const previewOperation=['editor_camera','face_preview','get_editor_camera','list_face_preview','start_app_frame','poll_app_frame'].includes(name);
         const edits = EDIT_OPERATION.test(name) || hairGroupOperation || previewOperation
             || (name === 'set_parameters' && args.domain !== 'photo');
@@ -991,7 +999,7 @@ globalThis.vroid = (() => {
         },
         dispatch(name, args = {}) {
             if (!Object.hasOwn(operations, name)) throw Error('UNKNOWN_OPERATION');
-            if (ATTACHED && name === 'shape_brush_hair') throw Error('OWNED_COPY_REQUIRED');
+            if (ATTACHED && (name === 'shape_brush_hair' || name === 'set_brush_hair_points')) throw Error('OWNED_COPY_REQUIRED');
             if (state.pngDecoder.fatal && !['status', 'native_png_status'].includes(name))
                 throw Error('NATIVE_PNG_DECODER_FAILED: ' + state.pngDecoder.fatal);
             // History carries its own pre-invocation proof, including mode,

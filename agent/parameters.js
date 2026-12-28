@@ -611,10 +611,12 @@ globalThis.createParameterApi = H => {
                     out.push(makeParameter(item, 'Index', id, 'enum',
                         { ...extra, options, min: 0, max: options.length - 1 }));
                 } else if (item.tryMethod('get_Curve')) {
-                    const options = seq(item.method('get_CurveTemplates').invoke())
-                        .map((option, index) => ({ value: index, label: displayLabel(option, String(index)) }));
-                    out.push(makeParameter(item, 'SelectedCurveTemplateIndex', id + '/template', 'enum',
-                        { ...extra, options, min: 0, max: options.length - 1 }));
+                    if (item.tryMethod('get_CurveTemplates') && item.tryMethod('get_SelectedCurveTemplateIndex')) {
+                        const options = seq(item.method('get_CurveTemplates').invoke())
+                            .map((option, index) => ({ value: index, label: displayLabel(option, String(index)) }));
+                        out.push(makeParameter(item, 'SelectedCurveTemplateIndex', id + '/template', 'enum',
+                            { ...extra, options, min: 0, max: options.length - 1 }));
+                    }
                     out.push(makeParameter(item, 'Curve', id + '/curve', 'curve', extra));
                 }
                 if (item.tryMethod('set_IsOverriding')) {

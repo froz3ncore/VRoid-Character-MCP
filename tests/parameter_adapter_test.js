@@ -74,3 +74,76 @@ const nativeCategory=object({}, {_categoryModel:object({}, {transferableGroupTyp
 assert.equal(api.hairGroupHelpers.hairCategoryNativeType(nativeHair,nativeCategory,'HairAhoge',[]),'TransferableType.N00.HairAhoge');
 assert.throws(()=>api.hairGroupHelpers.hairCategoryNativeType(nativeHair,nativeCategory,'HairBack',[]),/AMBIGUOUS/);
 assert.throws(()=>api.hairGroupHelpers.hairCategoryNativeType(nativeHair,nativeCategory,'HairAhoge',['a','b']),/AMBIGUOUS/);
+// VRoid 2.16 curve controls can omit get_CurveTemplates / SelectedCurveTemplateIndex.
+{
+    const pt = (x, y) => object({}, {x, y});
+    const curveVal = (pts) => object({get_RawControlPoints: () => list(...pts.map(([x, y]) => pt(x, y)))});
+    const curveWithTemplates = object({
+        get_Label: () => 'Width curve',
+        get_Curve: () => curveVal([[0, .2], [1, 0]]),
+        get_CurveTemplates: () => list(object({get_Label: () => 'Default'})),
+        get_SelectedCurveTemplateIndex: () => 0,
+    });
+    const curveWithoutTemplates = object({
+        get_Label: () => 'Thickness curve',
+        get_Curve: () => curveVal([[0, .5], [1, .1]]),
+    });
+    const paramGroup = object({
+        get_TranslatedHeader: () => 'Thickness',
+        get_ParameterItems: () => list(curveWithTemplates, curveWithoutTemplates),
+    });
+    const propVm = object({get_Groups: () => list(paramGroup)});
+    const strandPath = object({get_TransferableId: () => 't1', get_HairGroupId: () => 'g1', get_HairStrandId: () => 's1'});
+    const strandNode = object({
+        get_HairStrandPath: () => strandPath,
+        get_Children: () => list(),
+        get_TranslatedDisplayName: () => 'Strand 1',
+        get_IsVisible: () => true,
+        get_IsEditable: () => true,
+        get_IsGroupColorShown: () => false,
+    });
+    const design = object({
+        get_HairGroups: () => list(strandNode),
+        get_Mode: () => object({CreateProperty: () => propVm}),
+        UpdateLists: () => undefined,
+    });
+    const hairModel2 = object({SetTransferableType: () => undefined});
+    const hair2 = object({
+        get_HairSetColor: () => color,
+        get_Model: () => hairModel2,
+        get_DesignEditor: () => design,
+    });
+    const cat2 = object({get_TranslationKey: () => 'Native.HairFront'},
+        {_categoryModel: object({}, {transferableGroupType: 'native-group-type-front'})});
+    const ctx2 = {
+        token: 'curve216', engine,
+        context: object({
+            GetActiveLeafTransferables: () => object({get_Values: () => list(
+                object({get_GroupId: () => 'owner-f', get_Type: () => 'TransferableType.N00.HairFront'}))}),
+            GetActiveTransferableGroupInfo: () => object({get_Type: () => 'native-group-type-front'}),
+        }),
+        root: object({
+            get_Resources: () => object(),
+            get_ColorPalette: () => object(),
+            get_HairEditor: () => hair2,
+        }),
+    };
+    global.Il2Cpp.string = s => ({handle: s});
+    const api2 = createParameterApi({
+        model: () => ctx2,
+        cls: () => ({alloc: () => colorView}), text: x => x,
+        entries: () => [], details: () => ({}), parameterMetadata: () => ({}),
+        selector: () => hairSelector,
+        categories: () => [cat2],
+        invokeManaged: (o, name, args = []) => name === '.ctor' ? undefined : o.method(name).invoke(...args),
+    });
+    const res = api2.operations.list_parameters({expected_model: 'curve216', domain: 'hair', category: 'HairFront', scope: 't1/g1/s1'});
+    const ids = res.parameters.map(p => p.id);
+    assert(ids.includes('hair/t1/g1/s1/0/0/template'), 'templated curve should keep template enum');
+    assert(ids.includes('hair/t1/g1/s1/0/0/curve'), 'templated curve should expose curve');
+    assert(!ids.includes('hair/t1/g1/s1/0/1/template'), 'template-less 2.16 curve must not emit template enum');
+    assert(ids.includes('hair/t1/g1/s1/0/1/curve'), 'template-less 2.16 curve must still expose curve');
+    const c2 = res.parameters.find(p => p.id === 'hair/t1/g1/s1/0/1/curve');
+    assert.deepEqual(c2.value, [[0, .5], [1, .1]]);
+    console.log('VRoid 2.16 template-less curve control compatibility passed');
+}

@@ -14,6 +14,8 @@ from mcp.server.fastmcp.utilities.types import Image
 from mcp.types import ImageContent, TextContent, ToolAnnotations
 from pydantic import Field, StrictBool, StrictFloat, StrictInt
 
+from .capture_views import CaptureCamera
+
 
 def register(ready_tool, runtime, lab, read, edit):
     """Publish the capture and review tools."""
@@ -35,7 +37,8 @@ def register(ready_tool, runtime, lab, read, edit):
                          size: StrictInt = Field(default=512, ge=256, le=2048),
                          quality: Literal['legacy', 'balanced', 'high'] = 'balanced',
                          width: StrictInt | None = None, height: StrictInt | None = None,
-                         msaa: StrictInt | None = None, ssaa: StrictInt | None = None, clean: StrictBool = True) -> Image:
+                         msaa: StrictInt | None = None, ssaa: StrictInt | None = None, clean: StrictBool = True,
+                         camera: CaptureCamera | None = None) -> Image:
         """Return one native PNG; use the photo view for a posed preview.
 
         Legacy views are front/side/back/three_quarter plus the full_ variants.
@@ -43,7 +46,11 @@ def register(ready_tool, runtime, lab, read, edit):
         body/face/head/upper/legs/feet and ANGLE in
         front/back/left/right/three_quarter_left/three_quarter_right (for example
         face_left); left and right are observer sides seen from the front, and
-        regional views need edit mode. Quality: legacy is a single sample, balanced
+        regional views need edit mode. Optional camera overrides yaw (-360..360 deg,
+        observer-from-front), pitch (-85..85 deg), vertical fov (5..120 deg,
+        default 30), distance (0.05..50 m) and world target [x,y,z] on clean fixed
+        or regional edit views; changing fov without distance preserves apparent
+        scale. Quality: legacy is a single sample, balanced
         adds 4x MSAA, high adds 4x MSAA with a 2x render scale. Internal rendering is
         capped at 8M pixels while the output stays within 256..2048, and the GPU may
         reduce MSAA. Use capture_review when the effective quality metadata matters.
@@ -61,21 +68,23 @@ def register(ready_tool, runtime, lab, read, edit):
         guide-isolation binding fails explicitly before render or selection changes.
         """
         return Image(data=await runtime.screenshot(view, expected_model, size, quality,
-            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean), format='png')
+            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean, camera=camera), format='png')
 
     @ready_tool(annotations=read, structured_output=False)
     async def screenshot_metadata(expected_model: str, view: str = 'front', size: StrictInt = 512,
                          quality: Literal['legacy', 'balanced', 'high'] = 'balanced',
                          width: StrictInt | None = None, height: StrictInt | None = None,
-                         msaa: StrictInt | None = None, ssaa: StrictInt | None = None, clean: StrictBool = True
+                         msaa: StrictInt | None = None, ssaa: StrictInt | None = None, clean: StrictBool = True,
+                         camera: CaptureCamera | None = None
                          ) -> list[TextContent | ImageContent]:
         """Return a screenshot plus effective dimensions, quality, framing and provenance.
 
-        Uses the same bounded capture contract as screenshot; base64 is carried only
-        by the image block. Native/visual acceptance is separate from metadata.
+        Uses the same bounded capture contract as screenshot, including optional
+        camera overrides; base64 is carried only by the image block. Native/visual
+        acceptance is separate from metadata.
         """
         data, metadata = await runtime.screenshot_with_metadata(view, expected_model, size, quality,
-            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean)
+            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean, camera=camera)
         return [TextContent(type='text', text=json.dumps(metadata, ensure_ascii=False)),
                 Image(data=data, format='png').to_image_content()]
 

@@ -16,7 +16,7 @@ import time
 import uuid
 
 from .capture_quality import decode_capture, quality_plan
-from .capture_views import is_regional, review_reference
+from .capture_views import is_regional, normalize_camera_override, review_reference
 from .color_state import attach_color_readback
 from .lab_paths import review_folder, validate_capture
 
@@ -80,21 +80,24 @@ class CaptureTools:
 
     async def screenshot(self, view: str, expected_model: str, size: int = 512,
                          quality: str = 'balanced', *, width=None, height=None, msaa=None, ssaa=None,
-                         clean=True) -> bytes:
+                         clean=True, camera=None) -> bytes:
         data, _ = await self.screenshot_with_metadata(view, expected_model, size, quality,
-            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean)
+            width=width, height=height, msaa=msaa, ssaa=ssaa, clean=clean, camera=camera)
         return data
 
     async def screenshot_with_metadata(self, view: str, expected_model: str, size: int = 512,
                          quality: str = 'balanced', *, width=None, height=None, msaa=None, ssaa=None,
-                         clean=True) -> tuple[bytes, dict]:
+                         clean=True, camera=None) -> tuple[bytes, dict]:
         if not isinstance(expected_model, str) or not expected_model:
             raise ValueError('EXPECTED_MODEL_REQUIRED: pass a fresh model_token')
         if type(clean) is not bool:
             raise ValueError('Capture clean must be boolean')
+        camera_override = normalize_camera_override(camera)
         if not clean and (view not in ('front', 'current_editor') or size != 512 or quality != 'balanced'
-            or any(v is not None for v in (width, height, msaa, ssaa))):
+            or any(v is not None for v in (width, height, msaa, ssaa, camera_override))):
             raise ValueError('APP_FRAME_OVERRIDES: use default view or current_editor and default clean-render arguments')
+        if camera_override is not None and view in ('photo', 'current_editor'):
+            raise ValueError('CAMERA_OVERRIDE_UNSUPPORTED_VIEW: camera overrides apply to fixed and regional edit views')
         if view != 'current_editor':
             validate_capture([view], size)
         overrides = dict(width=width, height=height, msaa=msaa, ssaa=ssaa)
@@ -106,6 +109,8 @@ class CaptureTools:
             # Guide isolation belongs to the native render scope. No host-side
             # selection/controller mutation may survive settle or PNG failures.
             args = dict(view=view, expected_model=expected_model, size=size, quality=quality, clean=clean, **overrides)
+            if camera_override is not None:
+                args['camera'] = camera_override
             if clean:
                 result = await self._native_capture(args)
                 data = decode_capture(result, size, quality, **overrides)

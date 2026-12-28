@@ -101,3 +101,35 @@ def test_report_new_directory_only(tmp_path, monkeypatch):
     assert len(json.loads((output/'0/sections.json').read_text())) == 25
     with pytest.raises(FileExistsError):
         run(paths, output, [0., 4., 4.], 1.)
+
+
+def test_inspect_collisions_face_skin_and_region_filter(monkeypatch, tmp_path):
+    # Face skin triangle on z=0, hair strand piercing z=0 at x=1, y=0..3, plus base hair piercing at x=2.
+    tris = np.array([
+        [[0, 0, 0], [4, 0, 0], [0, 4, 0]],
+        [[1, -1, -1], [1, 5, -1], [1, 1, 1]],
+        [[2, -1, -1], [2, 5, -1], [2, 1, 1]],
+    ], float)
+    parts = [
+        dict(name='Face', primitive=0, material='Face_00_SKIN', role='face_skin', hair=False),
+        dict(name='Hair001', primitive=0, material='Hair_00_HAIR', role='hair', hair=True),
+        dict(name='Body', primitive=0, material='HairBack_00_HAIR', role='hair_back', hair=True),
+    ]
+    geom = h.Geometry(tris, np.array([0, 1, 2]), parts, np.array([0., 1400., 0.]), 70., 'abc')
+    monkeypatch.setattr(h, 'load_geometry', lambda _path: geom)
+
+    res = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin')
+    assert res['segments'] == 1
+    assert len(res['colliding_parts']) == 1
+    assert res['colliding_parts'][0]['name'] == 'Hair001'
+
+    res_base = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin', include_base_hair=True)
+    assert res_base['segments'] == 2
+
+    res_filtered = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin', y_min_mm=10.0)
+    assert res_filtered['segments'] == 0 and res_filtered['colliding_parts'] == []
+
+    with pytest.raises(ValueError, match='INVALID_COLLISION_TARGET'):
+        h.inspect_collisions(tmp_path / 'sample.vrm', target='clothing')
+    with pytest.raises(ValueError, match='INVALID_COLLISION_REGION'):
+        h.inspect_collisions(tmp_path / 'sample.vrm', y_min_mm=10.0, y_max_mm=5.0)

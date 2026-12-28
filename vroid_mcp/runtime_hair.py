@@ -1,6 +1,7 @@
 """Serialized aggregate hair groups and exact post-settle geometry verification."""
 import math
 import struct
+import numpy as np
 from . import bridge
 from . import hair_flow
 from .bridge import NativeCallNotSent
@@ -74,15 +75,94 @@ def stroke_normals(points, normals):
     return result
 
 
+def _strand_node_id(strand):
+    parts = [strand.get(k) for k in ('transferable_id', 'group_id', 'strand_id')]
+    if all(isinstance(p, str) and p for p in parts):
+        return '/'.join(parts)
+    return strand['id']
+
+
+def _resolve_strand_id(group, strand_id):
+    strands = group.get('strands') or []
+    exact = [s['id'] for s in strands if s['id'] == strand_id]
+    if len(exact) == 1:
+        return exact[0]
+    by_node = [s['id'] for s in strands if _strand_node_id(s) == strand_id]
+    if len(by_node) == 1:
+        return by_node[0]
+    raise ValueError('UNKNOWN_OR_AMBIGUOUS_HAIR_STRAND: ' + str(strand_id))
+
+
+def _extend_short_segments(points, min_step):
+    if not any(math.dist(a, b) < min_step for a, b in zip(points, points[1:])):
+        return [list(p) for p in points], False
+    extended = [list(points[0])]
+    for a, b in zip(points, points[1:]):
+        gap = math.dist(a, b)
+        scale = max(1.0, min_step / gap)
+        nxt = [p + (y - x) * scale for x, y, p in zip(a, b, extended[-1])]
+        if not all(finite(v) and abs(v) <= 2 for v in nxt):
+            raise ValueError('EXTENDED_HAIR_PATH_OUT_OF_RANGE: shorten span or disable fit_short_segments')
+        extended.append(nxt)
+    return extended, True
+
+
+def _trs_matrix(position, rotation, scale):
+    x, y, z, w = rotation
+    rot = np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ], dtype=float)
+    mat = np.eye(4, dtype=float)
+    mat[:3, :3] = rot * np.asarray(scale, dtype=float)[None, :]
+    mat[:3, 3] = np.asarray(position, dtype=float)
+    return mat
+
+
+def _guide_transform_summary(guide, head_bone):
+    if not isinstance(guide, dict) or not all(k in guide for k in ('Position', 'Rotation', 'Scale')):
+        return None
+    m_guide = _trs_matrix(guide['Position'], guide['Rotation'], guide['Scale'])
+    summary = {
+        'guide_to_head_local_m': m_guide.tolist(),
+        'coordinate_note': 'Column-vector 4x4 row-major matrices (p_out = M @ [p_in, 1]). '
+                           'Guide-local is Unity left-handed metres; head VRM mm is right-handed (+Y up, +Z front, -X Unity).',
+    }
+    if not isinstance(head_bone, dict) or 'local_to_world' not in head_bone or 'position' not in head_bone:
+        return summary
+    m_head = np.asarray(head_bone['local_to_world'], dtype=float)
+    head_pos = np.asarray(head_bone['position'], dtype=float)
+    if m_head.shape != (4, 4) or head_pos.shape != (3,) or not (np.isfinite(m_head).all() and np.isfinite(head_pos).all()):
+        return summary
+    m_world = m_head @ m_guide
+    flip_mm = np.diag([-1000.0, 1000.0, 1000.0])
+    m_vrm_mm = np.eye(4, dtype=float)
+    m_vrm_mm[:3, :3] = flip_mm @ m_world[:3, :3]
+    m_vrm_mm[:3, 3] = flip_mm @ (m_world[:3, 3] - head_pos)
+    summary['guide_to_world_m'] = m_world.tolist()
+    summary['guide_to_head_vrm_mm'] = m_vrm_mm.tolist()
+    if abs(float(np.linalg.det(m_vrm_mm[:3, :3]))) > 1e-9:
+        summary['head_vrm_mm_to_guide_m'] = np.linalg.inv(m_vrm_mm).tolist()
+    return summary
+
+
 class HairGroupTools:
     async def draw_hair_strand(self, expected_model, category, group_id, points,
-                               normals, width, thickness, name):
+                               normals, width, thickness, name, fit_short_segments=False):
         validate(expected_model, category, group_id, True)
         if self.mode != 'copy':
             raise ValueError('OWNED_COPY_REQUIRED')
+        if type(fit_short_segments) is not bool:
+            raise ValueError('INVALID_FIT_SHORT_SEGMENTS')
         normals = stroke_normals(points, normals)
         if not name.strip() or '\0' in name:
             raise ValueError('INVALID_HAIR_STROKE_NAME')
+        stroke_points = points
+        extended = False
+        if fit_short_segments:
+            min_step = max(0.033, width * 0.5)
+            stroke_points, extended = _extend_short_segments(points, min_step)
 
         async with self.lock:
             await self._settled_for(expected_model)
@@ -90,21 +170,42 @@ class HairGroupTools:
             result = None
             try:
                 result = await self._call('draw_hair_strand', {
-                    **identity, 'group_id': group_id, 'points': points, 'normals': normals,
+                    **identity, 'group_id': group_id, 'points': stroke_points, 'normals': normals,
                     'width': width, 'thickness': thickness, 'name': name})
                 if not result.get('ok'):
                     self.uncertain = True
                     raise RuntimeError('HAIR_STROKE_UNCERTAIN: do not retry: ' + str(result))
-                if result['model_token'] != expected_model or result['native_commands'] != len(points):
+                if result['model_token'] != expected_model or result['native_commands'] != len(stroke_points):
                     raise RuntimeError('HAIR_STROKE_RECEIPT_MISMATCH')
                 await self._settled_for(expected_model, result['frame'])
                 readback = await self._call('list_hair_strand_points', {**identity, 'node_id': result['strand_id']})
                 rows = readback['points']
-                if (readback['model_token'] != expected_model or len(rows) != len(points)
+                if (readback['model_token'] != expected_model or len(rows) != len(stroke_points)
                         or any(not (math.dist(row['point'], p) < 1e-5 and math.dist(row['normal'], n) < 1e-5)
-                               for row, p, n in zip(rows, points, normals))):
+                               for row, p, n in zip(rows, stroke_points, normals))):
                     raise RuntimeError('HAIR_STROKE_POINT_READBACK_MISMATCH')
-                return {**result, 'points': rows, 'undo_steps': 1, 'settled': True}
+                if not extended:
+                    extra = {'extended_stroke': False, 'refit_commands': 0} if fit_short_segments else {}
+                    return {**result, 'points': rows, 'undo_steps': 1, 'settled': True, **extra}
+                state = await self._call('get_hair_group_state', {
+                    **identity, 'scope': group_id})
+                if state.get('model_token') != expected_model:
+                    raise RuntimeError('MODEL_CHANGED_DURING_OPERATION')
+                group = state['group']
+                full_id = _resolve_strand_id(group, result['strand_id'])
+                refit_changes = [
+                    {'strand': full_id, 'index': idx, 'point': list(pt), 'normal': list(nm)}
+                    for idx, (pt, nm) in enumerate(zip(points, normals)) if idx > 0
+                ]
+                refit = await self._hair_step('set_brush_hair_points', expected_model, category, group_id,
+                                              baseline=group, changes=refit_changes)
+                if not refit.get('ok') or not refit.get('settled'):
+                    self.uncertain = True
+                    raise RuntimeError('HAIR_STROKE_REFIT_FAILED: do not retry: ' + str(refit.get('error')))
+                settled_strand = next(s for s in refit['settled_readback']['strands'] if s['id'] == full_id)
+                return {**result, 'full_strand_id': full_id, 'points': settled_strand['points'],
+                        'extended_stroke': True, 'refit_commands': refit.get('command_count', len(refit_changes)),
+                        'undo_steps': None, 'settled': True}
             except (NativeCallNotSent, bridge.frida.RPCException):
                 # A received native error during preflight precedes all writes.
                 # A native failure after entering history returns its own receipt.
@@ -114,6 +215,86 @@ class HairGroupTools:
             except BaseException:
                 self.uncertain = True
                 raise
+
+    async def get_hair_group_points(self, expected_model, category, scope):
+        validate(expected_model, category, scope, True)
+        async with self.lock:
+            await self._settled_for(expected_model)
+            result = await self._call('get_hair_group_state', {
+                'expected_model': expected_model, 'category': category, 'scope': scope})
+            if result.get('model_token') != expected_model:
+                raise RuntimeError('STALE_MODEL')
+            group = result['group']
+            strands = [dict(s, node_id=_strand_node_id(s)) for s in group['strands']]
+            head_bone = result.get('head_bone')
+            return {
+                'model_token': expected_model,
+                'scope': group['scope'],
+                'category': group['category'],
+                'type': group['type'],
+                'material': group.get('material'),
+                'guide': group.get('guide'),
+                'head_bone': head_bone,
+                'transforms': _guide_transform_summary(group.get('guide'), head_bone),
+                'coordinate_space': 'native_control_point',
+                'strand_count': len(strands),
+                'point_count': sum(len(s['points']) for s in strands),
+                'strands': strands,
+            }
+
+    async def set_brush_hair_points(self, expected_model, category, scope, changes):
+        validate(expected_model, category, scope, True)
+        if self.mode != 'copy':
+            raise ValueError('OWNED_COPY_REQUIRED')
+        if not isinstance(changes, list) or not 1 <= len(changes) <= 512:
+            raise ValueError('HAIR_POINTS_LIMIT: supply 1-512 point edits')
+        normalized = []
+        for item in changes:
+            row = item.model_dump() if hasattr(item, 'model_dump') else dict(item)
+            sid = row.get('strand_id')
+            idx = row.get('index')
+            pt = row.get('point')
+            nm = row.get('normal')
+            if not isinstance(sid, str) or not sid:
+                raise ValueError('INVALID_HAIR_POINT_STRAND_ID')
+            if type(idx) is not int or idx < 0:
+                raise ValueError('INVALID_HAIR_POINT_INDEX')
+            if not isinstance(pt, (list, tuple)) or len(pt) != 3 or not all(finite(v) and abs(v) <= 2 for v in pt):
+                raise ValueError('INVALID_HAIR_POINT_VECTOR: finite local XYZ within ±2 m required')
+            if nm is not None:
+                if (not isinstance(nm, (list, tuple)) or len(nm) != 3
+                        or not all(finite(v) and abs(v) <= 2 for v in nm)
+                        or abs(math.hypot(*nm) - 1) > 1e-3):
+                    raise ValueError('INVALID_HAIR_NORMAL_VECTOR: supply a unit XYZ vector or null')
+                nm = list(nm)
+            normalized.append((sid, idx, list(pt), nm))
+
+        async with self.lock:
+            await self._settled_for(expected_model)
+            state = await self._call('get_hair_group_state', {
+                'expected_model': expected_model, 'category': category, 'scope': scope})
+            if state.get('model_token') != expected_model:
+                raise RuntimeError('STALE_MODEL')
+            group = state['group']
+            if group.get('type') != 'brush':
+                raise ValueError('NOT_A_BRUSH_HAIR_GROUP')
+            by_id = {s['id']: s for s in group['strands']}
+            seen = set()
+            resolved = []
+            for sid, idx, pt, nm in normalized:
+                full_id = _resolve_strand_id(group, sid)
+                strand = by_id[full_id]
+                if strand.get('type') != 'brush':
+                    raise ValueError('NONBRUSH_GROUP_CHILD')
+                if idx >= len(strand['points']):
+                    raise ValueError(f'HAIR_POINT_INDEX_OUT_OF_RANGE: {idx} >= {len(strand["points"])}')
+                key = (full_id, idx)
+                if key in seen:
+                    raise ValueError(f'DUPLICATE_HAIR_POINT_EDIT: {full_id}[{idx}]')
+                seen.add(key)
+                resolved.append({'strand': full_id, 'index': idx, 'point': pt, 'normal': nm})
+            return await self._hair_step('set_brush_hair_points', expected_model, category, scope,
+                                         baseline=group, changes=resolved)
 
     async def list_hair_groups(self, expected_model, category=None):
         validate(expected_model, category)

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 mcjo79 and vroid-mcp contributors.
 // Full notice: licenses/mcjo79-0dc7d5e.txt. No JS-owned managed callback enters history.
 globalThis.createHairGroupNative = H => {
-    const {model,cls,text,invokeManaged,retain,helpers,inventory,state}=H;
+    const {model,cls,core,text,invokeManaged,retain,helpers,inventory,state}=H;
     const {seq,boxArgument,readPoint}=helpers, prop=H.groupHelpers.prop;
     const type=p=>p.class.type.name;
     const kind=p=>type(p)==='VRoidCore.Common.SpecificTypes.BrushHairGroupPath'?'brush'
@@ -181,6 +181,37 @@ globalThis.createHairGroupNative = H => {
             return {m,token:m.token,frame:state.frame,inventory:membership,owners,holds:[],points:new Map(),groups:new Map(),queryCount:0,pointReads:0,readMark:0};
         },
         end(s){release(s,0);s.points.clear();},identity,list,snapshot,procedural,
+        headTransform(s){
+            try{
+                const root=s.m.main.method('get_GlobalBus').invoke().method('get_ModelOrigin').invoke();
+                if(!root||root.handle.isNull()||!core)return null;
+                const animators=[],owned=new Set();let nodes=0;
+                const animType=cls('UnityEngine.AnimationModule','UnityEngine.Animator').type.object;
+                function walk(t,depth){
+                    if(depth>32||++nodes>4096)return;
+                    const go=t.method('get_gameObject').invoke();
+                    if(!go.method('get_activeInHierarchy').invoke())return;
+                    owned.add(t.handle.toString());
+                    const a=go.method('GetComponent',1).overload('System.Type').invoke(animType);
+                    if(!a.handle.isNull()&&a.method('get_isHuman').invoke())animators.push(a);
+                    for(let i=0;i<t.method('get_childCount').invoke();i++)walk(t.method('GetChild').invoke(i),depth+1);
+                }
+                walk(root,0);
+                if(animators.length!==1)return null;
+                const headId=cls('UnityEngine.AnimationModule','UnityEngine.HumanBodyBones').field('Head').value;
+                const bone=animators[0].method('GetBoneTransform').invoke(headId);
+                if(!bone||bone.handle.isNull()||!owned.has(bone.handle.toString()))return null;
+                const vec=(v,keys)=>keys.map(k=>v.field(k).value);
+                const mat=bone.method('get_localToWorldMatrix').invoke();
+                const l2w=Array.from({length:4},(_,r)=>Array.from({length:4},(_,c)=>mat.field('m'+r+c).value));
+                const pos=vec(bone.method('get_position').invoke(),['x','y','z']);
+                const rot=vec(bone.method('get_rotation').invoke(),['x','y','z','w']);
+                const scale=vec(bone.method('get_lossyScale').invoke(),['x','y','z']);
+                if(![...pos,...rot,...scale,...l2w.flat()].every(Number.isFinite))return null;
+                return {position:pos,rotation:rot,lossy_scale:scale,local_to_world:l2w,
+                    coordinate_system:'Unity left-handed, +Y up, +Z front, metres; row-major matrix'};
+            }catch(_){return null;}
+        },
         releaseRead(s){release(s,s.readMark);s.points.clear();},
         move(s,id,strand,index,point,onInvoke){
             const cp=s.points.get(JSON.stringify([strand,index]));
@@ -302,6 +333,30 @@ globalThis.createHairGroupApi = ({adapter}) => {
         });
         return {expected,plan};
     }
+    function pointsPlan(before,args){
+        if(!same(before,args.baseline))throw Error('STALE_HAIR_POINTS_BASELINE');
+        if(!Array.isArray(args.changes)||!args.changes.length||args.changes.length>512)
+            throw Error('HAIR_POINTS_LIMIT');
+        const expected=JSON.parse(JSON.stringify(before)),seen=new Set();
+        const xyz=v=>Array.isArray(v)&&v.length===3&&v.every(x=>finite(x)&&Math.abs(x)<=2);
+        const plan=args.changes.map(({strand,index,point,normal})=>{
+            const key=JSON.stringify([strand,index]);
+            const cp=expected.strands.find(row=>row.id===strand)?.points[index];
+            if(!cp||!Number.isInteger(index)||index<0||seen.has(key))throw Error('INVALID_HAIR_POINT_EDIT');
+            seen.add(key);
+            if(!xyz(point))throw Error('INVALID_HAIR_POINT_VECTOR');
+            let targetNormal=cp.normal,rotateNormal=false;
+            if(normal!=null){
+                if(!xyz(normal)||Math.abs(Math.hypot(...normal)-1)>1e-3)throw Error('INVALID_HAIR_NORMAL_VECTOR');
+                targetNormal=normal.map(Math.fround);
+                rotateNormal=!same(targetNormal,cp.normal.map(Math.fround));
+            }
+            const original=cp.point;
+            cp.point=point.map(Math.fround);cp.normal=targetNormal;
+            return {strand,index,original,point:{...cp,rotateNormal}};
+        });
+        return {expected,plan};
+    }
     function transform(args,kind){return mutate(args,false,(s,result)=>{
         if(kind==='scale'&&(!finite(args.factor)||args.factor<=0||args.factor>10))throw Error('INVALID_FACTOR');
         if(kind==='clone'&&(!Array.isArray(args.offset)||args.offset.length!==3||!args.offset.every(finite)))throw Error('INVALID_OFFSET');
@@ -311,7 +366,7 @@ globalThis.createHairGroupApi = ({adapter}) => {
             if(!point.every(x=>finite(x)&&Number.isFinite(Math.fround(x))))throw Error('NONFINITE_TRANSFORM_RESULT');
             return {strand:strand.id,index,original:cp.point,point:{...cp,point:point.map(Math.fround)}};
         }).filter(p=>kind==='clone'||p.index>0));
-        const flow=kind==='shape'?shapePlan(before,args):null;
+        const flow=kind==='shape'?shapePlan(before,args):kind==='points'?pointsPlan(before,args):null;
         let target=before,plan=flow?flow.plan:planFor(before),targetConfirmed=kind!=='clone';
         const invoke=()=>{result.attempted_commands++;result.native_invocation_attempted=true;result.dispatch_state='invoked';};
         try{
@@ -410,7 +465,11 @@ globalThis.createHairGroupApi = ({adapter}) => {
             return {model_token:s.token,configured:n.configured,identity:n.identity,fallback_reason:n.fallback_reason,controls:n.controls.map(({write,...x})=>x)};
         });},
         set_procedural_hair:setProcedural,
-        get_hair_group_state(args){validate(args,true);return run(args,s=>{const g=snapshot(s,args);return {model_token:s.token,group:g,stats:stats(g)};});},
+        get_hair_group_state(args){validate(args,true);return run(args,s=>{
+            const g=snapshot(s,args);
+            const head_bone=adapter.headTransform?adapter.headTransform(s):null;
+            return {model_token:s.token,group:g,stats:stats(g),head_bone};
+        });},
         list_hair_groups(args){validate(args);return run(args,s=>{
             const rows=adapter.list(s,args.category);if(rows.length>128)throw Error('HAIR_GROUP_BATCH_LIMIT');
             const groups=[];let total=0;
@@ -422,6 +481,7 @@ globalThis.createHairGroupApi = ({adapter}) => {
             adapter.identity(s);return {model_token:s.token,groups,...metadata};
         });},
         shape_brush_hair:args=>transform(args,'shape'),
+        set_brush_hair_points:args=>transform(args,'points'),
         scale_brush_hair:args=>transform(args,'scale'),clone_brush_hair:args=>transform(args,'clone'),
     }};
 };

@@ -156,3 +156,38 @@ for(const [failure,completed,attempted] of [[{ownerFailAt:0},0,0],[{ownerFailAt:
     const f=fixture(),r=f.api.operations.scale_brush_hair({...args,scope:'missing',factor:2});
     assert.equal(r.ok,false);assert.equal(r.command_count,0);assert.equal(r.uncertain,false);
 }
+// set_brush_hair_points: allows index 0, optional normal preservation, unit-normal update, strict prewrite checks.
+{
+    const group=original(),strand='t/g/a';
+    for(const p of group.strands[0].points)p.normal=[0,0,1];
+    const changes=[
+        {strand,index:0,point:[.25,.5,-.25],normal:null},
+        {strand,index:1,point:[.5,0,0],normal:[0,1,0]},
+    ];
+    const request={...args,baseline:structuredClone(group),changes};
+    for(const patch of [
+        {baseline:original()},
+        {changes:[...changes,changes[0]]},
+        {changes:[{strand,index:-1,point:[0,0,0],normal:null}]},
+        {changes:[{strand,index:1,point:[0,0,0],normal:[0,2,0]}]},
+        {changes:[{strand,index:1,point:[5,0,0],normal:null}]},
+        {changes:[{strand:'missing',index:0,point:[0,0,0],normal:null}]},
+    ]){
+        const f=fixture({group:structuredClone(group)});
+        const r=f.api.operations.set_brush_hair_points({...request,...patch});
+        assert.equal(r.ok,false);assert.equal(r.uncertain,false);assert.equal(f.writes().length,0);
+    }
+    const f=fixture({group:structuredClone(group)});
+    const r=f.api.operations.set_brush_hair_points(request);
+    assert.equal(r.ok,true,r.error);assert.equal(r.affected_points,2);
+    assert.deepEqual(f.groups()[0].strands[0].points[0].point,[.25,.5,-.25]);
+    assert.deepEqual(f.groups()[0].strands[0].points[0].normal,[0,0,1]);
+    assert.deepEqual(f.groups()[0].strands[0].points[1].point,[.5,0,0]);
+    assert.deepEqual(f.groups()[0].strands[0].points[1].normal,[0,1,0]);
+    assert.deepEqual(f.groups()[0].strands[0].points[1].uv,group.strands[0].points[1].uv);
+    const fPartial=fixture({group:structuredClone(group),failAt:1});
+    const rPartial=fPartial.api.operations.set_brush_hair_points(request);
+    assert.equal(rPartial.ok,false);assert.equal(rPartial.partial,true);assert.equal(rPartial.uncertain,true);
+    assert.equal(rPartial.verified_points.length,1);
+    console.log('Precise set_brush_hair_points root/normal/receipt checks passed');
+}

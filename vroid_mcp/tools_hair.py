@@ -6,12 +6,15 @@ elements and hair bone groups.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
+from . import hair_geometry
 from .tool_models import HairColorChange
 from .hair_flow import FlowShape
+from .wear_paths import wear_input
 
 CATEGORIES = ('HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege')
 ASSEMBLIES = Literal['VRoid.Studio', 'VRoidCore', 'VRoid.UI', 'UnityEngine.CoreModule', 'VRM10']
@@ -19,6 +22,14 @@ FiniteFloat = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 HairPathCategory = Literal['HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege']
 HairPathPoint = Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)]
+
+
+class HairPointEdit(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    strand_id: str = Field(min_length=1, max_length=512)
+    index: StrictInt = Field(ge=0, le=511)
+    point: HairPathPoint
+    normal: HairPathPoint | None = None
 
 
 def register(ready_tool, runtime, lab, read, edit):
@@ -61,6 +72,33 @@ def register(ready_tool, runtime, lab, read, edit):
         receipts identify completed points; never blindly retry those operations.
         """
         return await runtime.scale_brush_hair(expected_model, category, scope, factor)
+
+    @ready_tool(annotations=read)
+    async def get_hair_group_points(expected_model: str, category: HairPathCategory, scope: str) -> dict:
+        """Read all control points, normals, UVs, guide transform and head-bone calibration for one hair group.
+
+        Returns both full 4-segment strand IDs and 3-segment list_hair_nodes IDs
+        (node_id). When the live Head bone transform is unambiguously available,
+        includes guide_to_world_m, guide_to_head_vrm_mm and head_vrm_mm_to_guide_m
+        4x4 row-major matrices for coordinate conversion. Read-only.
+        """
+        return await runtime.get_hair_group_points(expected_model, category, scope)
+
+    @ready_tool(annotations=edit, copy_only=True)
+    async def set_brush_hair_points(
+        expected_model: str, category: HairPathCategory, scope: str,
+        changes: list[HairPointEdit] = Field(min_length=1, max_length=512),
+    ) -> dict:
+        """Batch-write 1-512 exact control-point positions and optional unit normals in one brush group.
+
+        Accepts either full strand IDs from list_hair_groups / get_hair_group_points
+        or 3-segment node IDs from list_hair_nodes / draw_hair_strand. Allows moving
+        any point index including index 0 (root). Omitting normal preserves the
+        existing normal. Validates every point before the first native write and
+        verifies exact settled readback. Copy only. Never blindly retry partial or
+        uncertain receipts.
+        """
+        return await runtime.set_brush_hair_points(expected_model, category, scope, changes)
 
     @ready_tool(annotations=edit, copy_only=True)
     async def shape_brush_hair(
@@ -146,6 +184,7 @@ def register(ready_tool, runtime, lab, read, edit):
         width: FiniteFloat = Field(default=.06, ge=.01, le=.1),
         thickness: FiniteFloat = Field(default=.03, ge=.01, le=.1),
         name: str = Field(default='Strand', min_length=1, max_length=80),
+        fit_short_segments: StrictBool = False,
     ) -> dict:
         """Draw one native brush strand through 2–64 root-first 3D control points.
 
@@ -154,11 +193,16 @@ def register(ready_tool, runtime, lab, read, edit):
         then use edit_hair_structure(add_brush) to add a guide if needed.
         Omit normals for automatic orientation, or supply one unit XYZ vector per
         point. Width and thickness are native scale values. Returns the new ID and
-        native control points after settling. One Undo removes the complete stroke.
+        native control points after settling. One Undo removes the complete stroke
+        when fit_short_segments=false. Set fit_short_segments=true when consecutive
+        points are closely spaced (under max(33 mm, width/2)): draws with stretched
+        spacing so VRoid does not merge samples, then refits non-root control points
+        and normals to the exact requested path with settled readback.
         Available in owned pixiv standalone 2.14/2.16 copies. Does not save.
         """
         return await runtime.draw_hair_strand(expected_model, category, group_id,
-                                              points, normals, width, thickness, name)
+                                              points, normals, width, thickness, name,
+                                              fit_short_segments=fit_short_segments)
 
     @ready_tool(annotations=read)
     async def list_hair_strand_points(expected_model: str, category: str, node_id: str) -> dict:
@@ -277,3 +321,48 @@ def register(ready_tool, runtime, lab, read, edit):
         """
         return await runtime.parameter_call('search_native_classes',
                                             {'assembly': assembly, 'substring': substring})
+
+
+def register_offline(offline_tool, lab, read):
+    """Publish offline hair geometry inspection tools that do not start Studio."""
+
+    @offline_tool(annotations=read)
+    async def inspect_vrm_hair_collisions(
+        filename: str,
+        target: Literal['face_skin', 'body_skin', 'all_skin', 'hair'] = 'face_skin',
+        include_base_hair: StrictBool = False,
+        y_min_mm: FiniteFloat | None = None,
+        y_max_mm: FiniteFloat | None = None,
+        z_min_mm: FiniteFloat | None = None,
+        z_max_mm: FiniteFloat | None = None,
+        x_abs_max_mm: FiniteFloat | None = None,
+        include_coverage: StrictBool = False,
+        pitch_mm: FiniteFloat = Field(default=1.0, ge=0.5, le=4.0),
+        focus_mm: Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)] | None = None,
+    ) -> dict:
+        """Inspect a lab saves/ VRM 1.0 offline for strict hair intersections and optional coverage.
+
+        Checks strict transverse triangle intersections between hair strand meshes
+        (set include_base_hair=true to also include scalp base hair) and face_skin
+        (default), body_skin, all_skin, or other hair parts in the default rest pose.
+        Optional region bounds filter segment midpoints in head-relative millimetres
+        (+Y up, +Z front). Export with combine_hair=false to attribute collisions to
+        individual hair mesh parts with bounding boxes and centroids. Does not start
+        Studio; does not cover coplanar overlap, tangency, expressions, or dynamic
+        physics.
+        """
+        path = wear_input(lab, filename, ('.vrm',))
+        return await asyncio.to_thread(
+            hair_geometry.inspect_collisions,
+            path,
+            target=target,
+            include_base_hair=include_base_hair,
+            y_min_mm=y_min_mm,
+            y_max_mm=y_max_mm,
+            z_min_mm=z_min_mm,
+            z_max_mm=z_max_mm,
+            x_abs_max_mm=x_abs_max_mm,
+            include_coverage=include_coverage,
+            pitch_mm=pitch_mm,
+            focus_mm=focus_mm,
+        )

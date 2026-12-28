@@ -64,7 +64,7 @@ def _plan(mcp, operations):
             raise ValueError(f'BATCH_TOOL_UNAVAILABLE at {index}: {name}')
         check_argument_names(tool, op['args'])
         if name in {'set_group_parameters', 'set_hair_material_color', 'colorize', 'recolor_texture_layer',
-                    'shape_brush_hair'}:
+                    'shape_brush_hair', 'set_brush_hair_points'}:
             meta = tool.fn_metadata
             meta.arg_model.model_validate(meta.pre_parse_json(op['args']))
         plan.append((tool, op['args']))

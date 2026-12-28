@@ -22,6 +22,38 @@ function validateFramingBounds(bounds){
         ||bounds.max[1]-bounds.min[1]<.1)throw Error('INVALID_CAPTURE_FRAMING_BOUNDS');
     return bounds;
 }
+function applyCameraOverride(base,camera){
+    if(camera==null)return base;
+    if(typeof camera!=='object'||Array.isArray(camera))throw Error('INVALID_CAPTURE_CAMERA');
+    const allowed=new Set(['yaw','pitch','fov','distance','target']);
+    for(const key of Object.keys(camera))if(!allowed.has(key))throw Error('INVALID_CAPTURE_CAMERA: '+key);
+    const num=(k,lo,hi)=>{
+        if(camera[k]==null)return null;
+        const v=camera[k];
+        if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi)throw Error('INVALID_CAPTURE_CAMERA: '+k);
+        return v;
+    };
+    const yaw=num('yaw',-360,360),pitch=num('pitch',-85,85),fov=num('fov',5,120),dist=num('distance',.05,50);
+    let target=base.target;
+    if(camera.target!=null){
+        if(!Array.isArray(camera.target)||camera.target.length!==3||!camera.target.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=100))
+            throw Error('INVALID_CAPTURE_CAMERA: target');
+        target=[...camera.target];
+    }
+    const baseFov=base.fov_degrees||30;
+    const effectiveFov=fov==null?baseFov:fov;
+    const effectiveYaw=yaw==null?(base.yaw_degrees||0):yaw;
+    const effectivePitch=pitch==null?0:pitch;
+    const distance=dist!=null?dist:(fov!=null?base.distance*Math.tan(baseFov*Math.PI/360)/Math.tan(effectiveFov*Math.PI/360):base.distance);
+    const snap=v=>Math.abs(v)<1e-12?0:v;
+    const yr=effectiveYaw*Math.PI/180,pr=effectivePitch*Math.PI/180,cp=Math.cos(pr),sp=Math.sin(pr);
+    const dx=snap(Math.sin(yr)*cp),dy=snap(sp),dz=snap(Math.cos(yr)*cp);
+    const position=[target[0]+dx*distance,target[1]+dy*distance,target[2]+dz*distance];
+    return {...base,yaw_degrees:effectiveYaw,pitch_degrees:effectivePitch,fov_degrees:effectiveFov,
+        distance,target,position,
+        relative_distance:dist!=null?null:(base.relative_distance??null),
+        camera_override:{yaw,pitch,fov,distance:dist,target:camera.target==null?null:target}};
+}
 function regionalCameraPlan(bounds,parsed,aspect=1){
     validateFramingBounds(bounds);
     if(!parsed.regional)throw Error('REGIONAL_VIEW_REQUIRED');
@@ -166,8 +198,9 @@ function createCaptureFraming({core,text,cls=null}){
         const [x,y,z,w]=['x','y','z','w'].map(k=>q.field(k).value),fov=cam.method('get_fieldOfView').invoke();
         const forward=[2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)];
         const intended=plan.target.map((v,i)=>(v-plan.position[i])/plan.distance);
+        const expectedFov=plan.fov_degrees===undefined?30:plan.fov_degrees;
         if(![...p,...forward,fov].every(Number.isFinite)||p.some((v,i)=>Math.abs(v-plan.position[i])>1e-4*Math.max(1,plan.distance))
-            ||forward.some((v,i)=>Math.abs(v-intended[i])>1e-4)||Math.abs(fov-30)>1e-4)
+            ||forward.some((v,i)=>Math.abs(v-intended[i])>1e-4)||Math.abs(fov-expectedFov)>1e-4)
             throw Error('CAPTURE_CAMERA_READBACK_MISMATCH');
         const result={...plan,position:p,forward,right_vector:[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],
             up_vector:[2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],

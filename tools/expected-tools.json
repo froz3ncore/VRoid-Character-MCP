@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 170,
- "toolset_hash": "sha256:1c95bafd0f4b4b22517892b8a67e3911209d6e91f68b61f33f416aa6a209a76c",
+ "tool_count": 173,
+ "toolset_hash": "sha256:958672efec782734eea552dbeaa6426738c268b6a86e545ba79fc379cc375c3c",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -356,6 +356,7 @@
    "parameters": [
     "category",
     "expected_model",
+    "fit_short_segments",
     "group_id",
     "name",
     "normals",
@@ -614,6 +615,18 @@
    "parameters": [],
    "required": []
   },
+  "get_hair_group_points": {
+   "parameters": [
+    "category",
+    "expected_model",
+    "scope"
+   ],
+   "required": [
+    "category",
+    "expected_model",
+    "scope"
+   ]
+  },
   "get_height": {
    "parameters": [],
    "required": []
@@ -755,6 +768,24 @@
    "parameters": [
     "filename",
     "mapping"
+   ],
+   "required": [
+    "filename"
+   ]
+  },
+  "inspect_vrm_hair_collisions": {
+   "parameters": [
+    "filename",
+    "focus_mm",
+    "include_base_hair",
+    "include_coverage",
+    "pitch_mm",
+    "target",
+    "x_abs_max_mm",
+    "y_max_mm",
+    "y_min_mm",
+    "z_max_mm",
+    "z_min_mm"
    ],
    "required": [
     "filename"
@@ -1562,6 +1593,7 @@
   },
   "screenshot": {
    "parameters": [
+    "camera",
     "clean",
     "expected_model",
     "height",
@@ -1578,6 +1610,7 @@
   },
   "screenshot_metadata": {
    "parameters": [
+    "camera",
     "clean",
     "expected_model",
     "height",
@@ -1644,6 +1677,20 @@
    "required": [
     "expected_model",
     "height_cm"
+   ]
+  },
+  "set_brush_hair_points": {
+   "parameters": [
+    "category",
+    "changes",
+    "expected_model",
+    "scope"
+   ],
+   "required": [
+    "category",
+    "changes",
+    "expected_model",
+    "scope"
    ]
   },
   "set_clothing_params": {

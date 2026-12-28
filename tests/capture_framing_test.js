@@ -39,3 +39,33 @@ for(const aspect of [640/1024,1024/640])for(const angle of ['front','back','left
     }
 }
 console.log('36 views, mirror equality, scaling/translation, body projection and invalid inputs passed');
+// Custom camera override (yaw, pitch, fov, distance, target) and FOV-preserving distance scaling.
+{
+    const base=regionalCameraPlan(box,parseCaptureView('face_front'));
+    const custom=applyCameraOverride(base,{yaw:-12,fov:15.5,distance:1.65,target:[0,1.513,-.025]});
+    near(custom.fov_degrees,15.5);near(custom.yaw_degrees,-12);near(custom.distance,1.65);
+    assert.deepEqual(custom.target,[0,1.513,-.025]);assert.equal(custom.relative_distance,null);
+    near(custom.position[0],Math.sin(-12*Math.PI/180)*1.65);
+    near(custom.position[1],1.513);
+    near(custom.position[2],-.025+Math.cos(-12*Math.PI/180)*1.65);
+    const tele=applyCameraOverride(base,{fov:15});
+    near(tele.distance,base.distance*Math.tan(15*Math.PI/180)/Math.tan(7.5*Math.PI/180));
+    const pitched=applyCameraOverride(base,{yaw:0,pitch:30,distance:2,target:[0,1,0]});
+    near(pitched.position[0],0);near(pitched.position[1],2);near(pitched.position[2],Math.sqrt(3));
+    for(const bad of [{fov:2},{fov:150},{yaw:400},{pitch:89},{distance:0},{target:[0,1]},{extra:1}])
+        assert.throws(()=>applyCameraOverride(base,bad));
+    // Verify captureFraming.readback checks plan.fov_degrees instead of hardcoded 30.
+    const vec=a=>({field:k=>({value:a[['x','y','z','w'].indexOf(k)]})});
+    const fakeCam=(pos,fov)=>({
+        method:n=>({invoke:()=>{
+            if(n==='get_transform')return {method:m=>({invoke:()=>m==='get_position'?vec(pos):vec([0,1,0,0])})};
+            if(n==='get_fieldOfView')return fov;
+        }})
+    });
+    const cf=createCaptureFraming({core:()=>{},text:x=>x});
+    const frontPlan=applyCameraOverride(base,{yaw:0,fov:15.5,distance:1.65,target:[0,1.5,0]});
+    const rb=cf.readback(fakeCam([0,1.5,1.65],15.5),frontPlan);
+    assert.equal(rb.camera_readback_verified,true);near(rb.fov_degrees,15.5);
+    assert.throws(()=>cf.readback(fakeCam([0,1.5,1.65],30),frontPlan),/READBACK_MISMATCH/);
+    console.log('Custom camera overrides and variable-FOV readback passed');
+}

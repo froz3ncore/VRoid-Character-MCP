@@ -334,3 +334,163 @@ def summarize(model, grid, view, focus, baseline=None):
                     new_gap_mm2=_area(added, grid), closed_gap_mm2=_area(closed, grid),
                     new_openings=_opening_rows(added, view, grid, model.parts))
     return main, pair_ids, seg
+
+
+def inspect_collisions(
+    path: Path,
+    *,
+    target: str = 'face_skin',
+    include_base_hair: bool = False,
+    y_min_mm: float | None = None,
+    y_max_mm: float | None = None,
+    z_min_mm: float | None = None,
+    z_max_mm: float | None = None,
+    x_abs_max_mm: float | None = None,
+    include_coverage: bool = False,
+    pitch_mm: float = 1.0,
+    focus_mm: list[float] | None = None,
+) -> dict:
+    """Inspect strict transverse triangle intersections between hair and skin/hair in a VRM 1.0."""
+    if target not in ('face_skin', 'body_skin', 'all_skin', 'hair'):
+        raise ValueError('INVALID_COLLISION_TARGET: use face_skin, body_skin, all_skin, or hair')
+    for name, value in (('y_min_mm', y_min_mm), ('y_max_mm', y_max_mm),
+                        ('z_min_mm', z_min_mm), ('z_max_mm', z_max_mm), ('x_abs_max_mm', x_abs_max_mm)):
+        if value is not None and not np.isfinite(value):
+            raise ValueError('INVALID_COLLISION_REGION: ' + name)
+    if y_min_mm is not None and y_max_mm is not None and y_min_mm >= y_max_mm:
+        raise ValueError('INVALID_COLLISION_REGION: y_min_mm must be less than y_max_mm')
+    if z_min_mm is not None and z_max_mm is not None and z_min_mm >= z_max_mm:
+        raise ValueError('INVALID_COLLISION_REGION: z_min_mm must be less than z_max_mm')
+    if x_abs_max_mm is not None and x_abs_max_mm <= 0:
+        raise ValueError('INVALID_COLLISION_REGION: x_abs_max_mm must be positive')
+
+    g = load_geometry(path)
+    hair_roles = ('hair', 'hair_back') if include_base_hair else ('hair',)
+    hair_part_flags = np.array([p['role'] in hair_roles for p in g.parts], dtype=bool)
+    if not hair_part_flags.any():
+        raise ValueError('COLLISION_HAIR_NOT_FOUND: set include_base_hair=true if only base scalp hair exists')
+    hair_mask = hair_part_flags[g.labels]
+    if target == 'hair':
+        target_part_flags = hair_part_flags
+    elif target == 'face_skin':
+        target_part_flags = np.array([p['role'] == 'face_skin' for p in g.parts], dtype=bool)
+    elif target == 'body_skin':
+        target_part_flags = np.array([p['role'] == 'body_skin' for p in g.parts], dtype=bool)
+    else:
+        target_part_flags = np.array([p['role'] in ('face_skin', 'body_skin') for p in g.parts], dtype=bool)
+    target_mask = target_part_flags[g.labels]
+    if not target_mask.any():
+        raise ValueError('COLLISION_TARGET_NOT_FOUND: ' + target)
+
+    lo = g.triangles.min(axis=1)
+    hi = g.triangles.max(axis=1)
+    scope = (hair_mask if target == 'hair' else (hair_mask | target_mask)).copy()
+    if y_min_mm is not None:
+        scope &= hi[:, 1] > y_min_mm
+    if y_max_mm is not None:
+        scope &= lo[:, 1] < y_max_mm
+    if z_min_mm is not None:
+        scope &= hi[:, 2] > z_min_mm
+    if z_max_mm is not None:
+        scope &= lo[:, 2] < z_max_mm
+    if x_abs_max_mm is not None:
+        scope &= (lo[:, 0] < x_abs_max_mm) & (hi[:, 0] > -x_abs_max_mm)
+
+    scoped_tris = g.triangles[scope]
+    scoped_labels = g.labels[scope]
+    scoped_hair = hair_mask[scope]
+    if len(scoped_tris):
+        layers = scoped_labels if target == 'hair' else scoped_hair.astype(int)
+        pairs, seg = crossings(scoped_tris, layers)
+    else:
+        pairs, seg = np.empty((0, 2), int), np.empty((0, 2, 3))
+
+    if len(seg):
+        mid = seg.mean(axis=1)
+        keep = np.ones(len(seg), dtype=bool)
+        if y_min_mm is not None:
+            keep &= mid[:, 1] > y_min_mm
+        if y_max_mm is not None:
+            keep &= mid[:, 1] < y_max_mm
+        if z_min_mm is not None:
+            keep &= mid[:, 2] > z_min_mm
+        if z_max_mm is not None:
+            keep &= mid[:, 2] < z_max_mm
+        if x_abs_max_mm is not None:
+            keep &= np.abs(mid[:, 0]) < x_abs_max_mm
+        pairs, seg = pairs[keep], seg[keep]
+
+    colliding = []
+    if len(seg):
+        seg_lengths = np.linalg.norm(seg[:, 0] - seg[:, 1], axis=1)
+        if target == 'hair':
+            pair_parts = np.sort(scoped_labels[pairs], axis=1)
+            unique_pairs = sorted({(int(a), int(b)) for a, b in pair_parts.tolist()})
+            for a_idx, b_idx in unique_pairs:
+                mask = (pair_parts[:, 0] == a_idx) & (pair_parts[:, 1] == b_idx)
+                pts = seg[mask].reshape(-1, 3)
+                colliding.append({
+                    'parts': [g.parts[a_idx]['name'], g.parts[b_idx]['name']],
+                    'part_indices': [a_idx, b_idx],
+                    'segments': int(mask.sum()),
+                    'total_length_mm': round(float(seg_lengths[mask].sum()), 3),
+                    'min_mm': pts.min(axis=0).round(2).tolist(),
+                    'max_mm': pts.max(axis=0).round(2).tolist(),
+                    'centroid_mm': pts.mean(axis=0).round(2).tolist(),
+                })
+        else:
+            hair_tri_idx = np.where(scoped_hair[pairs[:, 0]], pairs[:, 0], pairs[:, 1])
+            part_ids = scoped_labels[hair_tri_idx]
+            for pid in np.unique(part_ids):
+                mask = part_ids == pid
+                pts = seg[mask].reshape(-1, 3)
+                part = g.parts[int(pid)]
+                colliding.append({
+                    'part_index': int(pid),
+                    'name': part['name'],
+                    'material': part['material'],
+                    'segments': int(mask.sum()),
+                    'total_length_mm': round(float(seg_lengths[mask].sum()), 3),
+                    'min_mm': pts.min(axis=0).round(2).tolist(),
+                    'max_mm': pts.max(axis=0).round(2).tolist(),
+                    'centroid_mm': pts.mean(axis=0).round(2).tolist(),
+                })
+        colliding.sort(key=lambda row: (-row['segments'], -row['total_length_mm']))
+
+    result = {
+        'schema': 'vroid-hair-collisions-v1',
+        'sha256': g.digest,
+        'target': target,
+        'include_base_hair': include_base_hair,
+        'region_mm': {
+            'y_min_mm': y_min_mm, 'y_max_mm': y_max_mm,
+            'z_min_mm': z_min_mm, 'z_max_mm': z_max_mm,
+            'x_abs_max_mm': x_abs_max_mm,
+        },
+        'head_mm': g.head_mm.round(3).tolist(),
+        'eye_y_mm': round(g.eye_y, 3),
+        'hair_part_count': int(hair_part_flags.sum()),
+        'target_part_count': int(target_part_flags.sum()),
+        'segments': int(len(seg)),
+        'colliding_parts': colliding,
+        'scope': 'Default rest pose strict transverse triangle intersections only; '
+                 'excludes coplanar overlap, tangency, expressions, and dynamic physics.',
+    }
+    if include_coverage:
+        focus = focus_mm if focus_mm is not None else [-130.0, 100.0, 70.0]
+        if len(focus) != 3 or not all(np.isfinite(v) for v in focus) or focus[0] >= focus[1] or focus[2] <= 0:
+            raise ValueError('INVALID_COVERAGE_FOCUS: supply [low_y_mm, high_y_mm, half_width_mm]')
+        grid = Grid.around([g], pitch_mm)
+        view = project(g, grid)
+        cov, _, _ = summarize(g, grid, view, focus)
+        result['coverage'] = {
+            'pitch_mm': pitch_mm,
+            'focus_mm': list(focus),
+            'scalp_projection_mm2': cov['scalp_projection_mm2'],
+            'scalp_uncovered_mm2': cov['scalp_uncovered_mm2'],
+            'scalp_covered_percent': cov['scalp_covered_percent'],
+            'gap_mm2': cov['gap_mm2'],
+            'no_hair_mm2': cov['no_hair_mm2'],
+            'max_gap_mm': cov['max_gap_mm'],
+        }
+    return result

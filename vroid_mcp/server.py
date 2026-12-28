@@ -115,10 +115,11 @@ undo redo list_face_params list_parameters set_parameters list_presets preview_p
 apply_preset screenshot screenshot_metadata capture_review run_batch exit_vroid
 """.split())
 _HAIR = _CORE.union("""
-list_hair_nodes list_hair_groups list_hair_strand_points draw_hair_strand move_hair_strand_point
-shape_brush_hair clone_brush_hair scale_brush_hair set_procedural_hair duplicate_hair_strand
-edit_hair_structure list_hair_bone_groups generate_hair_bones list_hair_materials set_hair_material
-inspect_hair_materials set_hair_material_color
+list_hair_nodes list_hair_groups get_hair_group_points list_hair_strand_points draw_hair_strand
+move_hair_strand_point set_brush_hair_points shape_brush_hair clone_brush_hair scale_brush_hair
+set_procedural_hair duplicate_hair_strand edit_hair_structure list_hair_bone_groups
+generate_hair_bones list_hair_materials set_hair_material inspect_hair_materials
+set_hair_material_color inspect_vrm_hair_collisions
 """.split())
 _COMPACT = _HAIR.union("""
 get_height set_height list_accessories edit_accessories list_accessory_templates list_expressions
@@ -464,6 +465,7 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None, *,
                     or getattr(current, 'exit_watch', None))
 
     tools_garments.register(offline_tool, ready_tool, runtime, lab, READ_ONLY, EDIT, DESTRUCTIVE)
+    tools_hair.register_offline(offline_tool, lab, READ_ONLY)
     tools_catalog.register(offline_tool, ready_tool, runtime, lab, READ_ONLY, EDIT)
     tools_session.register(mcp, transition, DESTRUCTIVE)
     batch.register(mcp, gate, unsafe_batch_state, DESTRUCTIVE)
