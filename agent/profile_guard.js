@@ -204,40 +204,99 @@ for (const name of ['CopyFileW', 'CopyFileExW', 'CopyFile2']) {
 // ---------------------------------------------------------- known folders
 // Shell lookups return a fresh string; the guard has to replace the allocation,
 // not the argument, and release the original with the same allocator.
+// Under low-integrity tokens SHGetKnownFolderPath/SHGetFolderPathW can fail or
+// return an empty path for AppData/LocalLow, leaving Unity's persistentDataPath
+// empty and breaking VRoid saves ("temporaryFileDirectory is not rooted").
+// Map the core profile folders directly into the lab profile as a fallback.
+const labProfileRoot = probe.root + sep + 'profile';
+const KNOWN_FOLDER_GUIDS = {
+    'A520A1A4-1780-4FF6-BD18-167343C5AF16': labProfileRoot + sep + 'AppData' + sep + 'LocalLow',
+    'F1B32785-6FBA-4FCF-9D55-7B8E7F157091': labProfileRoot + sep + 'AppData' + sep + 'Local',
+    '3EB685DB-65F9-4CF6-A03A-E3EF65729F3D': labProfileRoot + sep + 'AppData' + sep + 'Roaming',
+    'FDD39AD0-238F-46AF-ADB4-6C85480369C7': labProfileRoot + sep + 'Documents',
+    '5E6C858F-0E22-4760-9AFE-EA3317B67173': labProfileRoot,
+};
+const CSIDL_FOLDERS = {
+    0x001C: labProfileRoot + sep + 'AppData' + sep + 'Local',
+    0x001A: labProfileRoot + sep + 'AppData' + sep + 'Roaming',
+    0x0005: labProfileRoot + sep + 'Documents',
+    0x0028: labProfileRoot,
+};
+
+function readGuid(pointer) {
+    if (!pointer || pointer.isNull()) return null;
+    const hex = (value, width) => (value >>> 0).toString(16).toUpperCase().padStart(width, '0');
+    const bytes = [];
+    for (let i = 0; i < 8; i++) bytes.push(hex(pointer.add(8 + i).readU8(), 2));
+    return hex(pointer.readU32(), 8) + '-' + hex(pointer.add(4).readU16(), 4) + '-'
+        + hex(pointer.add(6).readU16(), 4) + '-' + bytes.slice(0, 2).join('') + '-' + bytes.slice(2).join('');
+}
+
 const shell32 = Module.load('shell32.dll');
 const windowsStorage = Module.load('windows.storage.dll');
 const ole32 = Module.load('ole32.dll');
 const allocate = new NativeFunction(ole32.getExportByName('CoTaskMemAlloc'), 'pointer', ['size_t']);
 const release = new NativeFunction(ole32.getExportByName('CoTaskMemFree'), 'void', ['pointer']);
 
-// CoTaskMemAlloc'd result: swap the pointer and free the original allocation.
-function adoptAllocated(outSlot) {
-    const previous = outSlot.readPointer();
-    if (previous.isNull()) return;
-    const before = previous.readUtf16String();
-    const after = remapProfile(before);
-    if (after === before) return;
-    const replacement = allocate((after.length + 1) * 2);
-    replacement.writeUtf16String(after);
+function writeAllocated(outSlot, value) {
+    const replacement = allocate((value.length + 1) * 2);
+    replacement.writeUtf16String(value);
     outSlot.writePointer(replacement);
+}
+
+// CoTaskMemAlloc'd result: swap the pointer and free the original allocation.
+function adoptAllocated(outSlot, fallback) {
+    const previous = outSlot.readPointer();
+    if (previous.isNull()) {
+        if (!fallback) return false;
+        writeAllocated(outSlot, fallback);
+        report('isolated-known-folder-fallback', fallback);
+        return true;
+    }
+    const before = previous.readUtf16String();
+    const after = before ? remapProfile(before) : (fallback || '');
+    if (!after || after === before) return false;
+    writeAllocated(outSlot, after);
     release(previous);
-    report('isolated-known-folder', after);
+    report(before ? 'isolated-known-folder' : 'isolated-known-folder-fallback', after);
+    return true;
 }
 
 // Caller-owned fixed buffer: overwrite in place, but only while it still fits
 // the MAX_PATH buffer the older API promises.
-function adoptInPlace(outSlot) {
+function adoptInPlace(outSlot, fallback) {
     const before = outSlot.readUtf16String();
-    const after = remapProfile(before);
-    const fitsPathBuffer = after.length < 260;
-    if (after === before || !fitsPathBuffer) return;
+    const after = before ? remapProfile(before) : (fallback || '');
+    const fitsPathBuffer = after.length > 0 && after.length < 260;
+    if (!fitsPathBuffer || after === before) return false;
     outSlot.writeUtf16String(after);
-    report('isolated-folder', after);
+    report(before ? 'isolated-folder' : 'isolated-folder-fallback', after);
+    return true;
 }
 
 const knownFolderCalls = [
-    { exportName: 'SHGetKnownFolderPath', slotIndex: 3, adopt: adoptAllocated },
-    { exportName: 'SHGetFolderPathW', slotIndex: 4, adopt: adoptInPlace },
+    {
+        exportName: 'SHGetKnownFolderPath', slotIndex: 3,
+        fallback(args) { return KNOWN_FOLDER_GUIDS[readGuid(args[0])] || null; },
+        adopt: adoptAllocated,
+        recover(outSlot, fallback) {
+            if (!fallback) return false;
+            writeAllocated(outSlot, fallback);
+            report('isolated-known-folder-fallback', fallback);
+            return true;
+        },
+    },
+    {
+        exportName: 'SHGetFolderPathW', slotIndex: 4,
+        fallback(args) { return CSIDL_FOLDERS[args[1].toInt32() & 0xFF] || null; },
+        adopt: adoptInPlace,
+        recover(outSlot, fallback) {
+            if (!fallback || fallback.length >= 260) return false;
+            outSlot.writeUtf16String(fallback);
+            report('isolated-folder-fallback', fallback);
+            return true;
+        },
+    },
 ];
 for (const call of knownFolderCalls) {
     const addresses = new Set();
@@ -246,11 +305,18 @@ for (const call of knownFolderCalls) {
     if (!address || addresses.has(address.toString())) continue;
     addresses.add(address.toString());
     keptHooks.push(Interceptor.attach(address, {
-        onEnter(args) { this.outSlot = args[call.slotIndex]; },
+        onEnter(args) {
+            this.outSlot = args[call.slotIndex];
+            this.fallback = call.fallback(args);
+        },
         onLeave(retval) {
+            if (this.outSlot.isNull()) return;
             const failed = retval.toInt32() !== 0;
-            if (failed || this.outSlot.isNull()) return;
-            call.adopt(this.outSlot);
+            if (failed) {
+                if (call.recover(this.outSlot, this.fallback)) retval.replace(ptr(0));
+                return;
+            }
+            call.adopt(this.outSlot, this.fallback);
         },
     }));
     }

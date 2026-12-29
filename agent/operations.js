@@ -126,6 +126,14 @@ globalThis.vroid = (() => {
             ...(ATTACHED ? {attached_state: attachedState.snapshot()} : {}),
         };
         try {
+            const app = core('Application');
+            if (app.tryMethod('get_persistentDataPath')) {
+                const persistent = text(app.method('get_persistentDataPath').invoke()) || '';
+                base.persistent_data_path = persistent;
+                base.persistent_data_rooted = /^[a-zA-Z]:[\\/]/.test(persistent) || persistent.startsWith('\\\\');
+            }
+        } catch (_) {}
+        try {
             Object.assign(base, session.view());
         } catch (error) {
             base.session_observation_error = String(error);

@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
  "tool_count": 173,
- "toolset_hash": "sha256:958672efec782734eea552dbeaa6426738c268b6a86e545ba79fc379cc375c3c",
+ "toolset_hash": "sha256:512bfbbe1501681ceaa525476879fb7e3dd46988066bfe9603deea3a78540d48",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -780,7 +780,9 @@
     "include_base_hair",
     "include_coverage",
     "pitch_mm",
+    "strand_tips",
     "target",
+    "tip_match_mm",
     "x_abs_max_mm",
     "y_max_mm",
     "y_min_mm",

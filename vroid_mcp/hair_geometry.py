@@ -24,7 +24,65 @@ def sections(triangles, y):
     return ids, (start + fraction[:, None]*delta).reshape(-1, 2, 3)
 
 
+def _bipartite_ranges(lo_x, hi_x, lo_y, hi_y, axis, strict_left):
+    order_y = np.argsort(lo_y[:, axis])
+    sorted_lo_y = lo_y[order_y, axis]
+    side = 'right' if strict_left else 'left'
+    starts = np.searchsorted(sorted_lo_y, lo_x[:, axis], side=side)
+    stops = np.searchsorted(sorted_lo_y, hi_x[:, axis], side='right')
+    lengths = np.maximum(stops - starts, 0)
+    return order_y, starts, lengths
+
+
+def _candidates_bipartite(tris, layers, val_a, val_b):
+    idx_a = np.flatnonzero(layers == val_a)
+    idx_b = np.flatnonzero(layers == val_b)
+    if not len(idx_a) or not len(idx_b):
+        return
+    low, high = tris.min(axis=1), tris.max(axis=1)
+    # Prune each set against the other set's global AABB before sweeping.
+    a_lo_box, a_hi_box = low[idx_a].min(axis=0), high[idx_a].max(axis=0)
+    b_lo_box, b_hi_box = low[idx_b].min(axis=0), high[idx_b].max(axis=0)
+    idx_a = idx_a[(high[idx_a] >= b_lo_box).all(1) & (low[idx_a] <= b_hi_box).all(1)]
+    idx_b = idx_b[(high[idx_b] >= a_lo_box).all(1) & (low[idx_b] <= a_hi_box).all(1)]
+    if not len(idx_a) or not len(idx_b):
+        return
+    lo_a, hi_a = low[idx_a], high[idx_a]
+    lo_b, hi_b = low[idx_b], high[idx_b]
+    best = None
+    for axis in range(3):
+        ord_b, st_b, len_ab = _bipartite_ranges(lo_a, hi_a, lo_b, hi_b, axis, False)
+        ord_a, st_a, len_ba = _bipartite_ranges(lo_b, hi_b, lo_a, hi_a, axis, True)
+        total = int(len_ab.sum()) + int(len_ba.sum())
+        if best is None or total < best[0]:
+            best = (total, ord_b, st_b, len_ab, ord_a, st_a, len_ba)
+    total, ord_b, st_b, len_ab, ord_a, st_a, len_ba = best
+    if total > 150_000_000:
+        raise ValueError('Excessive triangle overlap in sweep. Reduce the export mesh.')
+    for src_idx, dst_idx, dst_order, starts, lengths in (
+        (idx_a, idx_b, ord_b, st_b, len_ab),
+        (idx_b, idx_a, ord_a, st_a, len_ba),
+    ):
+        prefix = np.r_[0, lengths.cumsum()]
+        count = int(prefix[-1])
+        for offset in range(0, count, 200_000):
+            k = np.arange(offset, min(offset + 200_000, count))
+            i = np.searchsorted(prefix, k, side='right') - 1
+            j = starts[i] + (k - prefix[i])
+            a = src_idx[i]
+            b = dst_idx[dst_order[j]]
+            keep = (low[a] <= high[b]).all(1) & (low[b] <= high[a]).all(1)
+            if keep.any():
+                yield a[keep], b[keep]
+
+
 def _candidates(tris, layers):
+    uniq = np.unique(layers)
+    if len(uniq) < 2:
+        return
+    if len(uniq) == 2:
+        yield from _candidates_bipartite(tris, layers, uniq[0], uniq[1])
+        return
     # Sweep the longest axis then reject disjoint boxes on either other axis.
     low, high = tris.min(axis=1), tris.max(axis=1)
     axis = int(np.argmax(np.ptp(low, axis=0)))
@@ -336,6 +394,55 @@ def summarize(model, grid, view, focus, baseline=None):
     return main, pair_ids, seg
 
 
+def match_strand_tips(g: Geometry, strand_tips: dict[str, list[float]],
+                      *, max_distance_mm: float = 5.0) -> dict:
+    """Match unmerged VRM hair parts to native strand labels by 3D tip proximity (head-relative mm)."""
+    if not isinstance(strand_tips, dict) or not strand_tips:
+        raise ValueError('INVALID_STRAND_TIPS: supply a non-empty {label: [x, y, z]} mapping')
+    if not np.isfinite(max_distance_mm) or max_distance_mm <= 0 or max_distance_mm > 50:
+        raise ValueError('INVALID_TIP_MATCH_DISTANCE: use (0, 50] mm')
+    targets = {}
+    for label, xyz in strand_tips.items():
+        if not isinstance(label, str) or not label:
+            raise ValueError('INVALID_STRAND_TIPS: keys must be non-empty strings')
+        arr = np.asarray(xyz, dtype=float)
+        if arr.shape != (3,) or not np.isfinite(arr).all():
+            raise ValueError('INVALID_STRAND_TIPS: values must be finite [x, y, z] mm coordinates')
+        targets[label] = arr
+    hair_tips = {}
+    for idx, part in enumerate(g.parts):
+        if part['role'] != 'hair':
+            continue
+        tris = g.triangles[g.labels == idx]
+        if len(tris):
+            hair_tips[part['name']] = tris.reshape(-1, 3)[-1]
+    candidates = []
+    for part_name, p_tip in hair_tips.items():
+        for label, s_tip in targets.items():
+            dist = float(np.linalg.norm(p_tip - s_tip))
+            if dist <= max_distance_mm:
+                candidates.append((dist, part_name, label))
+    candidates.sort(key=lambda row: row[0])
+    matched = {}
+    used_parts, used_labels = set(), set()
+    for dist, part_name, label in candidates:
+        if part_name in used_parts or label in used_labels:
+            continue
+        used_parts.add(part_name)
+        used_labels.add(label)
+        matched[part_name] = {'label': label, 'error_mm': round(dist, 3)}
+    errors = [row['error_mm'] for row in matched.values()]
+    return {
+        'matched': matched,
+        'matched_count': len(matched),
+        'hair_part_count': len(hair_tips),
+        'supplied_tip_count': len(targets),
+        'max_error_mm': round(max(errors), 3) if errors else None,
+        'unmatched_parts': sorted(set(hair_tips) - used_parts),
+        'unmatched_labels': sorted(set(targets) - used_labels),
+    }
+
+
 def inspect_collisions(
     path: Path,
     *,
@@ -349,6 +456,8 @@ def inspect_collisions(
     include_coverage: bool = False,
     pitch_mm: float = 1.0,
     focus_mm: list[float] | None = None,
+    strand_tips: dict[str, list[float]] | None = None,
+    tip_match_mm: float = 5.0,
 ) -> dict:
     """Inspect strict transverse triangle intersections between hair and skin/hair in a VRM 1.0."""
     if target not in ('face_skin', 'body_skin', 'all_skin', 'hair'):
@@ -476,6 +585,16 @@ def inspect_collisions(
         'scope': 'Default rest pose strict transverse triangle intersections only; '
                  'excludes coplanar overlap, tangency, expressions, and dynamic physics.',
     }
+    if strand_tips is not None:
+        attribution = match_strand_tips(g, strand_tips, max_distance_mm=tip_match_mm)
+        matched = attribution['matched']
+        for row in colliding:
+            if 'name' in row and row['name'] in matched:
+                row['strand_label'] = matched[row['name']]['label']
+                row['match_error_mm'] = matched[row['name']]['error_mm']
+            elif 'parts' in row:
+                row['strand_labels'] = [matched[n]['label'] if n in matched else None for n in row['parts']]
+        result['strand_attribution'] = attribution
     if include_coverage:
         focus = focus_mm if focus_mm is not None else [-130.0, 100.0, 70.0]
         if len(focus) != 3 or not all(np.isfinite(v) for v in focus) or focus[0] >= focus[1] or focus[2] <= 0:

@@ -224,18 +224,38 @@ class HairGroupTools:
                 'expected_model': expected_model, 'category': category, 'scope': scope})
             if result.get('model_token') != expected_model:
                 raise RuntimeError('STALE_MODEL')
+            node_labels = {}
+            try:
+                listed = await self._call('list_hair_nodes', {
+                    'expected_model': expected_model, 'category': category})
+                for row in (listed or {}).get('nodes') or []:
+                    if isinstance(row, dict) and row.get('id'):
+                        node_labels[row['id']] = row.get('label')
+            except Exception:
+                node_labels = {}
             group = result['group']
-            strands = [dict(s, node_id=_strand_node_id(s)) for s in group['strands']]
             head_bone = result.get('head_bone')
+            transforms = _guide_transform_summary(group.get('guide'), head_bone)
+            vrm_mat = np.asarray(transforms['guide_to_head_vrm_mm'], dtype=float) if (
+                transforms and 'guide_to_head_vrm_mm' in transforms) else None
+            strands = []
+            for s in group['strands']:
+                nid = _strand_node_id(s)
+                entry = dict(s, node_id=nid, label=node_labels.get(nid))
+                if vrm_mat is not None and s.get('points'):
+                    tip_local = np.array([*s['points'][-1]['point'], 1.0], dtype=float)
+                    entry['tip_head_vrm_mm'] = (vrm_mat @ tip_local)[:3].round(3).tolist()
+                strands.append(entry)
             return {
                 'model_token': expected_model,
                 'scope': group['scope'],
+                'label': node_labels.get(group['scope']),
                 'category': group['category'],
                 'type': group['type'],
                 'material': group.get('material'),
                 'guide': group.get('guide'),
                 'head_bone': head_bone,
-                'transforms': _guide_transform_summary(group.get('guide'), head_bone),
+                'transforms': transforms,
                 'coordinate_space': 'native_control_point',
                 'strand_count': len(strands),
                 'point_count': sum(len(s['points']) for s in strands),

@@ -128,6 +128,11 @@ def test_get_hair_group_points_and_set_brush_hair_points():
     async def fake_call(op, args):
         if op == 'get_hair_group_state':
             return {'model_token': 'm', 'group': updated_group if written else group, 'head_bone': head_bone}
+        if op == 'list_hair_nodes':
+            return {'nodes': [
+                {'id': 't/g', 'parent': None, 'label': 'Fringe Group'},
+                {'id': 't/g/s1', 'parent': 't/g', 'label': 'Fringe.01'},
+            ]}
         if op == 'set_brush_hair_points':
             written.append(args['changes'])
             return {'ok': True, 'model_token': 'm', 'frame': 5, 'command_count': len(args['changes']),
@@ -139,7 +144,10 @@ def test_get_hair_group_points_and_set_brush_hair_points():
     rt._settled_for = AsyncMock()
     rt._call = fake_call
     info = asyncio.run(rt.get_hair_group_points('m', 'HairBack', 't/g'))
+    assert info['label'] == 'Fringe Group'
     assert info['strands'][0]['node_id'] == 't/g/s1'
+    assert info['strands'][0]['label'] == 'Fringe.01'
+    assert np.allclose(info['strands'][0]['tip_head_vrm_mm'], [0.0, 165.0, -11.0])
     m_vrm = np.asarray(info['transforms']['guide_to_head_vrm_mm'])
     m_inv = np.asarray(info['transforms']['head_vrm_mm_to_guide_m'])
     # Guide origin [0, 0, 0] -> head-local [0, 0.2, -0.01] * 1.1 * 1000 = [0, 220, -11] mm

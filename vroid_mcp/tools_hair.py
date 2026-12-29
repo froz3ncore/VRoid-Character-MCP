@@ -75,12 +75,14 @@ def register(ready_tool, runtime, lab, read, edit):
 
     @ready_tool(annotations=read)
     async def get_hair_group_points(expected_model: str, category: HairPathCategory, scope: str) -> dict:
-        """Read all control points, normals, UVs, guide transform and head-bone calibration for one hair group.
+        """Read all control points, normals, UVs, native labels, guide transform and head-bone calibration for one hair group.
 
-        Returns both full 4-segment strand IDs and 3-segment list_hair_nodes IDs
-        (node_id). When the live Head bone transform is unambiguously available,
-        includes guide_to_world_m, guide_to_head_vrm_mm and head_vrm_mm_to_guide_m
-        4x4 row-major matrices for coordinate conversion. Read-only.
+        Returns both full 4-segment strand IDs, 3-segment list_hair_nodes IDs
+        (node_id), and native display labels (label). When the live Head bone
+        transform is unambiguously available, includes guide_to_world_m,
+        guide_to_head_vrm_mm, head_vrm_mm_to_guide_m 4x4 row-major matrices and
+        each strand's tip_head_vrm_mm for direct use with inspect_vrm_hair_collisions.
+        Read-only.
         """
         return await runtime.get_hair_group_points(expected_model, category, scope)
 
@@ -181,8 +183,8 @@ def register(ready_tool, runtime, lab, read, edit):
         group_id: str = Field(min_length=1, max_length=512),
         points: list[HairPathPoint] = Field(min_length=2, max_length=64),
         normals: list[HairPathPoint] | None = Field(default=None, min_length=2, max_length=64),
-        width: FiniteFloat = Field(default=.06, ge=.01, le=.1),
-        thickness: FiniteFloat = Field(default=.03, ge=.01, le=.1),
+        width: FiniteFloat = Field(default=.06, ge=.001, le=.2),
+        thickness: FiniteFloat = Field(default=.03, ge=.001, le=.2),
         name: str = Field(default='Strand', min_length=1, max_length=80),
         fit_short_segments: StrictBool = False,
     ) -> dict:
@@ -192,13 +194,14 @@ def register(ready_tool, runtime, lab, read, edit):
         guide coordinates in metres. Apply a hair preset if the part is empty,
         then use edit_hair_structure(add_brush) to add a guide if needed.
         Omit normals for automatic orientation, or supply one unit XYZ vector per
-        point. Width and thickness are native scale values. Returns the new ID and
-        native control points after settling. One Undo removes the complete stroke
-        when fit_short_segments=false. Set fit_short_segments=true when consecutive
-        points are closely spaced (under max(33 mm, width/2)): draws with stretched
-        spacing so VRoid does not merge samples, then refits non-root control points
-        and normals to the exact requested path with settled readback.
-        Available in owned pixiv standalone 2.14/2.16 copies. Does not save.
+        point. Width and thickness are native brush scale values (0.001..0.2).
+        Returns the new ID and native control points after settling. One Undo
+        removes the complete stroke when fit_short_segments=false. Set
+        fit_short_segments=true when consecutive points are closely spaced (under
+        max(33 mm, width/2)): draws with stretched spacing so VRoid does not merge
+        samples, then refits non-root control points and normals to the exact
+        requested path with settled readback. Available in owned pixiv standalone
+        2.14/2.16 copies. Does not save.
         """
         return await runtime.draw_hair_strand(expected_model, category, group_id,
                                               points, normals, width, thickness, name,
@@ -339,6 +342,8 @@ def register_offline(offline_tool, lab, read):
         include_coverage: StrictBool = False,
         pitch_mm: FiniteFloat = Field(default=1.0, ge=0.5, le=4.0),
         focus_mm: Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)] | None = None,
+        strand_tips: dict[str, HairPathPoint] | None = None,
+        tip_match_mm: FiniteFloat = Field(default=5.0, gt=0, le=50.0),
     ) -> dict:
         """Inspect a lab saves/ VRM 1.0 offline for strict hair intersections and optional coverage.
 
@@ -347,9 +352,11 @@ def register_offline(offline_tool, lab, read):
         (default), body_skin, all_skin, or other hair parts in the default rest pose.
         Optional region bounds filter segment midpoints in head-relative millimetres
         (+Y up, +Z front). Export with combine_hair=false to attribute collisions to
-        individual hair mesh parts with bounding boxes and centroids. Does not start
-        Studio; does not cover coplanar overlap, tangency, expressions, or dynamic
-        physics.
+        individual hair mesh parts with bounding boxes and centroids; pass optional
+        strand_tips ({label: tip_head_vrm_mm} from get_hair_group_points) to map
+        exported HairNNN parts back to native strand labels automatically. Does not
+        start Studio; does not cover coplanar overlap, tangency, expressions, or
+        dynamic physics.
         """
         path = wear_input(lab, filename, ('.vrm',))
         return await asyncio.to_thread(
@@ -365,4 +372,6 @@ def register_offline(offline_tool, lab, read):
             include_coverage=include_coverage,
             pitch_mm=pitch_mm,
             focus_mm=focus_mm,
+            strand_tips=strand_tips,
+            tip_match_mm=tip_match_mm,
         )

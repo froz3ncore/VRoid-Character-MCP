@@ -118,10 +118,22 @@ def test_inspect_collisions_face_skin_and_region_filter(monkeypatch, tmp_path):
     geom = h.Geometry(tris, np.array([0, 1, 2]), parts, np.array([0., 1400., 0.]), 70., 'abc')
     monkeypatch.setattr(h, 'load_geometry', lambda _path: geom)
 
-    res = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin')
+    res = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin',
+                               strand_tips={'Lining.01': [1.0, 1.0, 1.2], 'Unused.01': [90.0, 90.0, 90.0]})
     assert res['segments'] == 1
     assert len(res['colliding_parts']) == 1
     assert res['colliding_parts'][0]['name'] == 'Hair001'
+    assert res['colliding_parts'][0]['strand_label'] == 'Lining.01'
+    assert res['colliding_parts'][0]['match_error_mm'] == pytest.approx(0.2, abs=1e-3)
+    assert res['strand_attribution']['matched_count'] == 1
+    assert res['strand_attribution']['unmatched_labels'] == ['Unused.01']
+
+    # Dense same-layer hair triangles do not inflate bipartite hair-vs-skin sweep count.
+    dense_hair = np.tile(np.array([[[10.0, 10.0, 10.0], [11.0, 10.0, 10.0], [10.0, 11.0, 10.0]]]), (20000, 1, 1))
+    dense_tris = np.concatenate([tris[:2], dense_hair], axis=0)
+    dense_layers = np.r_[0, 1, np.ones(20000, dtype=int)]
+    pairs, seg = h.crossings(dense_tris, dense_layers)
+    assert pairs.shape == (1, 2) and len(seg) == 1
 
     res_base = h.inspect_collisions(tmp_path / 'sample.vrm', target='face_skin', include_base_hair=True)
     assert res_base['segments'] == 2

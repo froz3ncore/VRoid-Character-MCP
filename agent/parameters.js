@@ -1204,7 +1204,7 @@ globalThis.createParameterApi = H => {
                     normals.some(n => Math.abs(Math.hypot(...n) - 1) > .001) ||
                     points.some((v, i) => i && Math.hypot(...v.map((x, k) => x - points[i - 1][k])) < .00001))
                     throw Error('INVALID_HAIR_PATH');
-                if (![args.width, args.thickness].every(v => Number.isFinite(v) && v >= .01 && v <= .1) ||
+                if (![args.width, args.thickness].every(v => Number.isFinite(v) && v >= .001 && v <= .2) ||
                     typeof args.name !== 'string' || !args.name.trim() || args.name.length > 160 || args.name.includes('\0'))
                     throw Error('INVALID_HAIR_STROKE_SETTINGS');
                 const m = model(args.expected_model);
