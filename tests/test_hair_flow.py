@@ -104,14 +104,15 @@ def test_profiles_and_legacy_contract(tmp_path):
             tools = await server.list_tools()
             names[profile] = {t.name for t in tools}
             assert {'shape_brush_hair', 'get_hair_group_points', 'set_brush_hair_points',
-                    'inspect_vrm_hair_collisions'} <= names[profile]
+                    'inspect_vrm_hair_collisions', 'inspect_vrm_hair_dynamics'} <= names[profile]
             help_fn = server._tool_manager.get_tool('get_help').fn
             assert set((await help_fn(topic='tools'))['tools']) == names[profile]
             if profile == 'full':
                 # Untouched tools preserve their exact contract hash.
                 changed = {'shape_brush_hair', 'get_hair_group_points', 'set_brush_hair_points',
-                           'inspect_vrm_hair_collisions', 'draw_hair_strand', 'screenshot', 'screenshot_metadata'}
-                assert len(names[profile]) == 173
+                           'inspect_vrm_hair_collisions', 'inspect_vrm_hair_dynamics',
+                           'draw_hair_strand', 'screenshot', 'screenshot_metadata'}
+                assert len(names[profile]) == 174
                 assert not (changed - names[profile])
             else:
                 assert 'return_to_main_menu' not in (await help_fn(topic='session'))['guide']

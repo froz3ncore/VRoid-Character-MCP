@@ -154,16 +154,75 @@ def reference_findings(doc: dict, vrm: dict, version: str) -> list[str]:
 
 
 def springs(doc: dict, vrm: dict, version: str) -> dict:
+    def _minmax(values):
+        nums = [float(v) for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        return [round(min(nums), 6), round(max(nums), 6)] if nums else None
+
     if version == '1.0':
         ext = (doc.get('extensions') or {}).get('VRMC_springBone') or {}
         chains = ext.get('springs') or []
         colliders = ext.get('colliders') or []
         joints = sum(len(c.get('joints') or []) for c in chains)
-        return {'chains': len(chains), 'joints': joints, 'colliders': len(colliders)}
+        grouped: dict[str, list] = {}
+        for c in chains:
+            grouped.setdefault((c.get('name') if isinstance(c, dict) else None) or 'unnamed', []).append(c)
+        by_name = {}
+        for name, items in grouped.items():
+            jc = [len(c.get('joints') or []) for c in items if isinstance(c, dict)]
+            ac = [max(n - 1, 0) for n in jc]
+            aj = [j for c in items if isinstance(c, dict) for j in ((c.get('joints') or [])[:-1] or (c.get('joints') or [])) if isinstance(j, dict)]
+            cgc = [len(c.get('colliderGroups') or []) for c in items if isinstance(c, dict)]
+            by_name[name] = {
+                'chains': len(items),
+                'joints_per_chain': [min(jc), max(jc)] if jc else [0, 0],
+                'active_joints_per_chain': [min(ac), max(ac)] if ac else [0, 0],
+                'stiffness': _minmax(j.get('stiffness') for j in aj),
+                'drag_force': _minmax(j.get('dragForce') for j in aj),
+                'gravity_power': _minmax(j.get('gravityPower') for j in aj),
+                'hit_radius': _minmax(j.get('hitRadius') for j in aj),
+                'collider_groups_per_chain': [min(cgc), max(cgc)] if cgc else [0, 0],
+            }
+        sphere = capsule = 0
+        radii = []
+        for col in colliders:
+            shape = (col.get('shape') or {}) if isinstance(col, dict) else {}
+            if 'sphere' in shape:
+                sphere += 1
+                radii.append((shape['sphere'] or {}).get('radius'))
+            elif 'capsule' in shape:
+                capsule += 1
+                radii.append((shape['capsule'] or {}).get('radius'))
+        return {
+            'chains': len(chains), 'joints': joints, 'colliders': len(colliders),
+            'by_name': by_name,
+            'collider_summary': {'count': len(colliders), 'sphere': sphere, 'capsule': capsule, 'radius': _minmax(radii)},
+        }
     groups = ((vrm.get('secondaryAnimation') or {}).get('boneGroups')) or []
     colliders = ((vrm.get('secondaryAnimation') or {}).get('colliderGroups')) or []
     joints = sum(len(g.get('bones') or []) for g in groups)
-    return {'chains': len(groups), 'joints': joints, 'colliders': len(colliders)}
+    grouped = {}
+    for g in groups:
+        grouped.setdefault((g.get('comment') if isinstance(g, dict) else None) or 'unnamed', []).append(g)
+    by_name = {}
+    for name, items in grouped.items():
+        bc = [len(g.get('bones') or []) for g in items if isinstance(g, dict)]
+        cgc = [len(g.get('colliderGroups') or []) for g in items if isinstance(g, dict)]
+        by_name[name] = {
+            'chains': len(items),
+            'joints_per_chain': [min(bc), max(bc)] if bc else [0, 0],
+            'active_joints_per_chain': [min(bc), max(bc)] if bc else [0, 0],
+            'stiffness': _minmax(g.get('stiffiness') for g in items if isinstance(g, dict)),
+            'drag_force': _minmax(g.get('dragForce') for g in items if isinstance(g, dict)),
+            'gravity_power': _minmax(g.get('gravityPower') for g in items if isinstance(g, dict)),
+            'hit_radius': _minmax(g.get('hitRadius') for g in items if isinstance(g, dict)),
+            'collider_groups_per_chain': [min(cgc), max(cgc)] if cgc else [0, 0],
+        }
+    radii = [c.get('radius') for cg in colliders if isinstance(cg, dict) for c in (cg.get('colliders') or []) if isinstance(c, dict)]
+    return {
+        'chains': len(groups), 'joints': joints, 'colliders': len(colliders),
+        'by_name': by_name,
+        'collider_summary': {'count': len(radii), 'sphere': len(radii), 'capsule': 0, 'radius': _minmax(radii)},
+    }
 
 
 def inspect(path: pathlib.Path, *, allow_no_expressions: bool = False, allow_no_springs: bool = False) -> dict:

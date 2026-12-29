@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 173,
- "toolset_hash": "sha256:f69d5accc87c07e9402ac3c44eda1b3cf156ea42a6087a5070c3f126e864c4fe",
+ "tool_count": 174,
+ "toolset_hash": "sha256:0d69cccda402ab86c9db674c3eff0c02524628642f3782edae9934f5492ea172",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -785,6 +785,9 @@
     "include_strand_widths",
     "intergroup_only",
     "pitch_mm",
+    "silhouette_gap_box",
+    "silhouette_gap_size",
+    "silhouette_gap_views",
     "strand_tips",
     "target",
     "tip_match_mm",
@@ -793,6 +796,29 @@
     "y_min_mm",
     "z_max_mm",
     "z_min_mm"
+   ],
+   "required": [
+    "filename"
+   ]
+  },
+  "inspect_vrm_hair_dynamics": {
+   "parameters": [
+    "check_stride",
+    "exposed_frames",
+    "exposed_min_px",
+    "exposed_size",
+    "exposed_views",
+    "filename",
+    "fps",
+    "include_base_hair",
+    "include_frame_series",
+    "intergroup_only",
+    "keyframes",
+    "motion",
+    "strand_tips",
+    "substeps_per_frame",
+    "target",
+    "tip_match_mm"
    ],
    "required": [
     "filename"

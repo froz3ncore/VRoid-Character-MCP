@@ -191,3 +191,44 @@ def test_coverage_openings_attributed_in_inspect_collisions(monkeypatch, tmp_pat
     assert first['width_mm'] == 2.0
     assert first['minus_x_strand'] == 'Flip.04'
     assert first['plus_x_strand'] == 'Nape.03'
+
+
+def test_silhouette_gaps_detects_oblique_opening_and_flanking_strands(monkeypatch, tmp_path):
+    # Two vertical hair panels on the front plane separated by a 20 mm horizontal gap,
+    # with an empty background strip between them (x in [-10, 10]).
+    def rect(x0, y0, x1, y1, z):
+        return np.array([
+            [[x0, y0, z], [x1, y0, z], [x1, y1, z]],
+            [[x0, y0, z], [x1, y1, z], [x0, y1, z]],
+        ], dtype=float)
+    left_panel = rect(-80, 40, -10, 120, 40)
+    right_panel = rect(10, 40, 80, 120, 40)
+    skin_panel = rect(-12, -40, 12, 0, -20)
+    tris = np.concatenate([left_panel, right_panel, skin_panel])
+    labels = np.array([0, 0, 1, 1, 2, 2])
+    parts = [
+        dict(name='Hair001', primitive=0, material='Hair', role='hair', hair=True),
+        dict(name='Hair002', primitive=0, material='Hair', role='hair', hair=True),
+        dict(name='Face', primitive=0, material='Face_SKIN', role='face_skin', hair=False),
+    ]
+    geom = h.Geometry(tris, labels, parts, np.zeros(3), 70.0, 'sil')
+    monkeypatch.setattr(h, 'load_geometry', lambda _path: geom)
+    tips = {'Petal.07': left_panel.reshape(-1, 3)[-1].tolist(),
+            'Petal.08': right_panel.reshape(-1, 3)[-1].tolist()}
+    res = h.inspect_collisions(
+        tmp_path / 'sil.vrm', target='face_skin', strand_tips=tips,
+        silhouette_gap_views=['front'], silhouette_gap_size=256,
+    )
+    sg = res['silhouette_gaps']
+    assert sg['total_gap_pixels'] > 0 and sg['max_width_px'] >= 5
+    front = sg['views']['front']
+    assert front['gap_pixels'] == sg['total_gap_pixels']
+    assert front['spans']
+    top = front['spans'][0]
+    assert top['minus_x_strand'] == 'Petal.07' and top['plus_x_strand'] == 'Petal.08'
+    # Restricting box to the gap strip matches a subset, and invalid box is rejected.
+    boxed = h.analyze_silhouette_gaps(geom, views=['front'], size=256, box=[100, 90, 156, 170])
+    assert boxed['box'] == [100, 90, 156, 170] and boxed['total_gap_pixels'] > 0
+    with pytest.raises(ValueError, match='INVALID_SILHOUETTE_GAP_BOX'):
+        h.analyze_silhouette_gaps(geom, views=['front'], size=256, box=[200, 0, 100, 50])
+    assert h.proper_segments is h._proper_segments

@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from . import hair_geometry
+from . import hair_geometry, vrm_dynamics
 from .tool_models import HairColorChange
 from .hair_flow import FlowShape
 from .wear_paths import wear_input
@@ -145,10 +145,11 @@ def register(ready_tool, runtime, lab, read, edit):
 
     @ready_tool(annotations=read)
     async def list_hair_bone_groups(category: str = 'HairFront') -> dict:
-        """List the hair physics groups.
+        """List the hair physics groups together with each group's member hair strands.
 
-        list_parameters(domain='hair_bones', category=...) exposes bone count, root
-        rate, stiffness, gravity and radius for them.
+        Each group includes id, label, strand_count and strands ({id, group_id,
+        group_label, label}). list_parameters(domain='hair_bones', category=...)
+        exposes bone count, root rate, stiffness, gravity and radius for them.
         """
         return await runtime.parameter_call('list_hair_bone_groups', {'category': category})
 
@@ -349,6 +350,9 @@ def register_offline(offline_tool, lab, read):
         exposed_size: StrictInt = Field(default=512, ge=128, le=1024),
         exposed_min_px: FiniteFloat = Field(default=3.0, gt=0, le=500.0),
         intergroup_only: StrictBool = False,
+        silhouette_gap_views: list[Literal['front', 'portrait', 'angle', 'right', 'back', 'left']] | None = None,
+        silhouette_gap_size: StrictInt = Field(default=512, ge=128, le=1024),
+        silhouette_gap_box: Annotated[list[StrictInt], Field(min_length=4, max_length=4)] | None = None,
     ) -> dict:
         """Inspect a lab saves/ VRM 1.0 offline for strict hair intersections, coverage and strand widths.
 
@@ -364,8 +368,11 @@ def register_offline(offline_tool, lab, read):
         with adjacent strand labels; set include_strand_widths=true to measure each
         strand's exported cross-section chord width (mm); set exposed_views (with
         target='hair') to filter out hidden root/interior overlap and rank surface-
-        exposed hair-to-hair crossings in pure NumPy without Blender. Does not start
-        Studio; excludes coplanar overlap, tangency, expressions, and dynamic physics.
+        exposed hair-to-hair crossings in pure NumPy without Blender; set
+        silhouette_gap_views (optionally with silhouette_gap_size and
+        silhouette_gap_box=[x0, y0, x1, y1]) to measure interior see-through gaps
+        from oblique or profile perspective views. Does not start Studio; excludes
+        coplanar overlap, tangency, expressions, and dynamic physics.
         """
         path = wear_input(lab, filename, ('.vrm',))
         return await asyncio.to_thread(
@@ -388,4 +395,62 @@ def register_offline(offline_tool, lab, read):
             exposed_size=exposed_size,
             exposed_min_px=exposed_min_px,
             intergroup_only=intergroup_only,
+            silhouette_gap_views=silhouette_gap_views,
+            silhouette_gap_size=silhouette_gap_size,
+            silhouette_gap_box=silhouette_gap_box,
+        )
+
+    @offline_tool(annotations=read)
+    async def inspect_vrm_hair_dynamics(
+        filename: str,
+        motion: Literal['regular', 'fast', 'custom'] = 'regular',
+        keyframes: list[Annotated[list[FiniteFloat], Field(min_length=4, max_length=4)]] | None = None,
+        fps: StrictInt = Field(default=30, ge=10, le=60),
+        substeps_per_frame: StrictInt = Field(default=2, ge=1, le=6),
+        check_stride: StrictInt = Field(default=1, ge=1, le=30),
+        target: Literal['all_skin', 'face_skin', 'body_skin'] = 'all_skin',
+        include_base_hair: StrictBool = False,
+        strand_tips: dict[str, HairPathPoint] | None = None,
+        tip_match_mm: FiniteFloat = Field(default=5.0, gt=0, le=50.0),
+        exposed_views: list[Literal['front', 'portrait', 'angle', 'right', 'back', 'left']] | None = None,
+        exposed_frames: list[StrictInt] | None = None,
+        exposed_size: StrictInt = Field(default=512, ge=128, le=1024),
+        exposed_min_px: FiniteFloat = Field(default=3.0, gt=0, le=500.0),
+        intergroup_only: StrictBool = False,
+        include_frame_series: StrictBool = False,
+    ) -> dict:
+        """Simulate VRM 1.0 VRMC_springBone hair physics and check dynamic collisions offline without Blender.
+
+        Runs 60 Hz Verlet spring-bone integration (default 30 fps x 2 substeps) with
+        stiffness, drag, gravity, sphere/capsule colliders, and center-node space under
+        head/neck motion presets ('regular': yaw -36/+38 deg, nod -17/+8 deg; 'fast':
+        yaw -55/+55 deg, nod -26/+13 deg) or custom [time_s, yaw_deg, nod_deg, tilt_deg]
+        keyframes. Reports exported spring_summary, per-strand peak and residual
+        displacements (mm in head-rest space), moving strand count, and strict
+        transverse hair-vs-skin triangle intersections per checked frame (increase
+        check_stride for rapid previews). Pass strand_tips from get_hair_group_points
+        to attribute hits and motion directly to native strand labels. Set
+        exposed_views to also inspect surface-exposed hair-to-hair crossings at rest,
+        peak displacement, end, and optional exposed_frames. Does not start Studio;
+        excludes expressions, garment collars, coplanar overlap, and tangency.
+        """
+        path = wear_input(lab, filename, ('.vrm',))
+        return await asyncio.to_thread(
+            vrm_dynamics.inspect_hair_dynamics,
+            path,
+            motion=motion,
+            keyframes=keyframes,
+            fps=fps,
+            substeps_per_frame=substeps_per_frame,
+            check_stride=check_stride,
+            target=target,
+            include_base_hair=include_base_hair,
+            strand_tips=strand_tips,
+            tip_match_mm=tip_match_mm,
+            exposed_views=exposed_views,
+            exposed_frames=exposed_frames,
+            exposed_size=exposed_size,
+            exposed_min_px=exposed_min_px,
+            intergroup_only=intergroup_only,
+            include_frame_series=include_frame_series,
         )

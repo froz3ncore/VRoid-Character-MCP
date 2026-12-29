@@ -30,6 +30,7 @@ def test_valid_delivery_profile_and_legacy_expression_classification(tmp_path,ve
     path=write_avatar(tmp_path,avatar(version));result=inspector.inspect(path)
     assert result['ok'] and not result['findings'] and len(result['humanoid']['bones'])==15
     assert result['expressions']['preset']==['blink']
+    assert 'by_name' in result['spring_bone'] and 'collider_summary' in result['spring_bone']
     if version=='0.0':assert result['expressions']['custom']==['Custom']
 
 @pytest.mark.parametrize('value',[-1,15,True,1.0,None,'2'])

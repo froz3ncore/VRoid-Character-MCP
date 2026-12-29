@@ -147,6 +147,9 @@ def _proper_segments(a, b):
     return ids[hit], endpoints[hit]
 
 
+proper_segments = _proper_segments
+
+
 def crossings(tris, layers):
     pieces, pairs = [], []
     for a, b in _candidates(tris, layers):
@@ -753,6 +756,116 @@ def analyze_exposed_crossings(
     }
 
 
+def analyze_silhouette_gaps(
+    g: Geometry,
+    *,
+    views: list[str] | None = None,
+    size: int = 512,
+    fov_deg: float = 15.5,
+    distance_mm: float = 1650.0,
+    box: list[int] | None = None,
+    matched: dict | None = None,
+) -> dict:
+    """Measure interior see-through background gaps from perspective camera views."""
+    selected_views = list(_EXPOSED_VIEW_YAWS) if views is None else list(views)
+    unknown = [v for v in selected_views if v not in _EXPOSED_VIEW_YAWS]
+    if unknown:
+        raise ValueError('INVALID_SILHOUETTE_GAP_VIEWS: ' + ', '.join(unknown))
+    if not 128 <= size <= 1024:
+        raise ValueError('INVALID_SILHOUETTE_GAP_SIZE: use 128..1024')
+    if box is not None:
+        if (len(box) != 4 or not all(type(v) is int for v in box)
+                or not (0 <= box[0] < box[2] <= size and 0 <= box[1] < box[3] <= size)):
+            raise ValueError('INVALID_SILHOUETTE_GAP_BOX: supply [x0, y0, x1, y1] within 0..size')
+        x0, y0, x1, y1 = box
+    else:
+        x0, y0, x1, y1 = 0, 0, size, size
+
+    matched = matched or {}
+
+    def _part_ref(pid):
+        if pid < 0 or pid >= len(g.parts):
+            return None, None
+        name = g.parts[int(pid)]['name']
+        return name, (matched[name]['label'] if name in matched else None)
+
+    target_y = g.eye_y + 10.5
+    focal_px = (size * 0.5) / np.tan(np.radians(fov_deg * 0.5))
+    view_results = {}
+    total_gap_px = 0
+    overall_max_w = 0
+
+    for vname in selected_views:
+        rad = np.radians(_EXPOSED_VIEW_YAWS[vname])
+        out_dir = np.array([np.sin(rad), 0.0, np.cos(rad)], dtype=float)
+        forward = -out_dir
+        right = np.array([np.cos(rad), 0.0, -np.sin(rad)], dtype=float)
+        up = np.array([0.0, 1.0, 0.0], dtype=float)
+        cam_pos = out_dir * distance_mm + np.array([0.0, target_y, 0.0], dtype=float)
+
+        _, id_buf = _raster_perspective_ids(g.triangles, g.labels, cam_pos, right, up, forward, focal_px, size)
+        fg = id_buf >= 0
+        # Interior see-through gaps: background pixels horizontally bounded by foreground on both sides.
+        left_fg = np.logical_or.accumulate(fg, axis=1)
+        right_fg = np.logical_or.accumulate(fg[:, ::-1], axis=1)[:, ::-1]
+        interior_gap = (~fg) & left_fg & right_fg
+        zone = interior_gap[y0:y1, x0:x1]
+
+        spans = []
+        gap_rows = 0
+        gap_px = 0
+        max_w = 0
+        for ry in np.flatnonzero(zone.any(axis=1)):
+            gap_rows += 1
+            row = zone[ry]
+            changes = np.diff(np.r_[0, row.astype(np.int8), 0])
+            starts = np.flatnonzero(changes == 1)
+            ends = np.flatnonzero(changes == -1)
+            full_y = int(y0 + ry)
+            for s_idx, e_idx in zip(starts.tolist(), ends.tolist()):
+                w = e_idx - s_idx
+                gap_px += w
+                if w > max_w:
+                    max_w = w
+                full_x0 = x0 + s_idx
+                full_x1 = x0 + e_idx
+                left_pid = int(id_buf[full_y, full_x0 - 1]) if full_x0 > 0 else -1
+                right_pid = int(id_buf[full_y, full_x1]) if full_x1 < size else -1
+                mn_name, mn_strand = _part_ref(left_pid)
+                pl_name, pl_strand = _part_ref(right_pid)
+                entry = {
+                    'x_px': full_x0,
+                    'y_px': full_y,
+                    'width_px': w,
+                    'minus_x_part': mn_name,
+                    'plus_x_part': pl_name,
+                }
+                if matched:
+                    entry['minus_x_strand'] = mn_strand
+                    entry['plus_x_strand'] = pl_strand
+                spans.append(entry)
+        spans.sort(key=lambda r: (-r['width_px'], r['y_px'], r['x_px']))
+        total_gap_px += gap_px
+        if max_w > overall_max_w:
+            overall_max_w = max_w
+        view_results[vname] = {
+            'gap_pixels': gap_px,
+            'max_width_px': max_w,
+            'gap_rows': gap_rows,
+            'span_count': len(spans),
+            'spans': spans[:20],
+        }
+
+    return {
+        'size': size,
+        'fov_deg': fov_deg,
+        'box': list(box) if box is not None else None,
+        'total_gap_pixels': total_gap_px,
+        'max_width_px': overall_max_w,
+        'views': view_results,
+    }
+
+
 def inspect_collisions(
     path: Path,
     *,
@@ -773,6 +886,9 @@ def inspect_collisions(
     exposed_size: int = 512,
     exposed_min_px: float = 3.0,
     intergroup_only: bool = False,
+    silhouette_gap_views: list[str] | None = None,
+    silhouette_gap_size: int = 512,
+    silhouette_gap_box: list[int] | None = None,
 ) -> dict:
     """Inspect strict transverse triangle intersections between hair and skin/hair in a VRM 1.0."""
     if target not in ('face_skin', 'body_skin', 'all_skin', 'hair'):
@@ -980,5 +1096,13 @@ def inspect_collisions(
             size=exposed_size,
             min_px=exposed_min_px,
             intergroup_only=intergroup_only,
+        )
+    if silhouette_gap_views is not None:
+        result['silhouette_gaps'] = analyze_silhouette_gaps(
+            g,
+            views=silhouette_gap_views if len(silhouette_gap_views) else None,
+            size=silhouette_gap_size,
+            box=silhouette_gap_box,
+            matched=matched,
         )
     return result

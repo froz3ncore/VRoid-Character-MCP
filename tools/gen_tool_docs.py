@@ -58,7 +58,7 @@ DOMAINS = [
                         'list_hair_groups', 'get_hair_group_points', 'set_procedural_hair', 'scale_brush_hair',
                         'clone_brush_hair', 'shape_brush_hair', 'set_brush_hair_points',
                         'inspect_hair_materials', 'set_hair_material_color', 'begin_hair_edit',
-                        'inspect_vrm_hair_collisions']),
+                        'inspect_vrm_hair_collisions', 'inspect_vrm_hair_dynamics']),
     ('Accessories, expressions and preview', ['list_accessory_templates', 'list_accessories', 'edit_accessories',
                                               'list_expressions', 'set_preview_mode', 'set_photo_camera',
                                               'preview_expression', 'face_preview', 'editor_camera']),

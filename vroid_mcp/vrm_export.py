@@ -69,6 +69,87 @@ def _accessor_bounds(accessor, views):
         span(values, n, step, last, size, alignment, sparse=True)
 
 
+def summarize_springs(data: dict, vrm_version: int = 1) -> dict:
+    """Summarize exported VRM spring chains and colliders for post-export verification."""
+    extensions = data.get('extensions', {})
+    def _minmax(values):
+        nums = [float(v) for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        return [round(min(nums), 6), round(max(nums), 6)] if nums else None
+
+    if vrm_version == 1:
+        sb = extensions.get('VRMC_springBone', {})
+        chains = sb.get('springs', [])
+        colliders = sb.get('colliders', [])
+        by_name: dict[str, list] = {}
+        for chain in chains:
+            by_name.setdefault(chain.get('name') or 'unnamed', []).append(chain)
+        summary_by_name = {}
+        for name, group in by_name.items():
+            j_counts = [len(c.get('joints', [])) for c in group]
+            active_counts = [max(len(c.get('joints', [])) - 1, 0) for c in group]
+            active_joints = [j for c in group for j in (c.get('joints', [])[:-1] or c.get('joints', []))]
+            cg_counts = [len(c.get('colliderGroups', [])) for c in group]
+            summary_by_name[name] = {
+                'chains': len(group),
+                'joints_per_chain': [min(j_counts), max(j_counts)] if j_counts else [0, 0],
+                'active_joints_per_chain': [min(active_counts), max(active_counts)] if active_counts else [0, 0],
+                'stiffness': _minmax(j.get('stiffness') for j in active_joints),
+                'drag_force': _minmax(j.get('dragForce') for j in active_joints),
+                'gravity_power': _minmax(j.get('gravityPower') for j in active_joints),
+                'hit_radius': _minmax(j.get('hitRadius') for j in active_joints),
+                'collider_groups_per_chain': [min(cg_counts), max(cg_counts)] if cg_counts else [0, 0],
+            }
+        sphere = capsule = 0
+        radii = []
+        for col in colliders:
+            shape = col.get('shape') or {}
+            if 'sphere' in shape:
+                sphere += 1
+                radii.append((shape['sphere'] or {}).get('radius'))
+            elif 'capsule' in shape:
+                capsule += 1
+                radii.append((shape['capsule'] or {}).get('radius'))
+        return {
+            'by_name': summary_by_name,
+            'collider_summary': {
+                'count': len(colliders),
+                'sphere': sphere,
+                'capsule': capsule,
+                'radius': _minmax(radii),
+            },
+        }
+    sec = extensions.get('VRM', {}).get('secondaryAnimation', {})
+    groups = sec.get('boneGroups', [])
+    cgroups = sec.get('colliderGroups', [])
+    by_name = {}
+    for g in groups:
+        by_name.setdefault(g.get('comment') or 'unnamed', []).append(g)
+    summary_by_name = {}
+    for name, items in by_name.items():
+        b_counts = [len(g.get('bones', [])) for g in items]
+        cg_counts = [len(g.get('colliderGroups', [])) for g in items]
+        summary_by_name[name] = {
+            'chains': len(items),
+            'joints_per_chain': [min(b_counts), max(b_counts)] if b_counts else [0, 0],
+            'active_joints_per_chain': [min(b_counts), max(b_counts)] if b_counts else [0, 0],
+            'stiffness': _minmax(g.get('stiffiness') for g in items),
+            'drag_force': _minmax(g.get('dragForce') for g in items),
+            'gravity_power': _minmax(g.get('gravityPower') for g in items),
+            'hit_radius': _minmax(g.get('hitRadius') for g in items),
+            'collider_groups_per_chain': [min(cg_counts), max(cg_counts)] if cg_counts else [0, 0],
+        }
+    radii = [c.get('radius') for cg in cgroups for c in cg.get('colliders', [])]
+    return {
+        'by_name': summary_by_name,
+        'collider_summary': {
+            'count': len(radii),
+            'sphere': len(radii),
+            'capsule': 0,
+            'radius': _minmax(radii),
+        },
+    }
+
+
 def validate_vrm(path: Path, vrm_version: int = 1) -> dict:
     raw=path.read_bytes()
     if len(raw)<28:raise ValueError('Native VRM output is truncated')
@@ -206,5 +287,6 @@ def validate_vrm(path: Path, vrm_version: int = 1) -> dict:
     return {'format':'VRM1' if vrm_version==1 else 'VRM0','bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'meshes':len(meshes),'skins':len(skins),
         'materials':len(materials),'images':len(images),'triangles':triangles,'springs':len(springs),'colliders':len(colliders),
         'collider_groups':len(groups),'spring_names':[s.get('name','') for s in springs],
+        'spring_summary':summarize_springs(data,vrm_version),
         'extensions':list(extensions),'metadata':meta,'self_contained':True,
         'scope':'Container and resource-reference checks; visual fit, animation and engine runtime require separate acceptance'}

@@ -27,6 +27,40 @@ def test_checks_embedded_resources_and_spring_references(tmp_path):
     path=tmp_path/'avatar.vrm';path.write_bytes(glb(document()))
     result=validate_vrm(path)
     assert result['self_contained'] and result['meshes']==1 and result['springs']==1
+    assert 'spring_summary' in result and 'Test' in result['spring_summary']['by_name']
+
+
+def test_spring_summary_reports_exported_ranges_and_colliders(tmp_path):
+    doc=document()
+    doc['extensions']['VRMC_springBone']={
+        'colliders':[
+            {'node':0,'shape':{'sphere':{'offset':[0,0,0],'radius':0.08}}},
+            {'node':0,'shape':{'capsule':{'offset':[0,0,0],'tail':[0,0.1,0],'radius':0.03}}},
+        ],
+        'colliderGroups':[{'colliders':[0,1]}],
+        'springs':[
+            {'name':'Hair','colliderGroups':[0],'joints':[
+                {'node':0,'stiffness':0.84,'dragForce':0.4,'gravityPower':0.0,'hitRadius':0.0012},
+                {'node':0},
+            ]},
+            {'name':'Hair','colliderGroups':[0],'joints':[
+                {'node':0,'stiffness':0.96,'dragForce':0.4,'gravityPower':0.1,'hitRadius':0.0015},
+                {'node':0},
+            ]},
+        ],
+    }
+    path=tmp_path/'springs.vrm';path.write_bytes(glb(doc))
+    res=validate_vrm(path)
+    hair=res['spring_summary']['by_name']['Hair']
+    assert hair['chains']==2
+    assert hair['joints_per_chain']==[2,2] and hair['active_joints_per_chain']==[1,1]
+    assert hair['stiffness']==[0.84,0.96]
+    assert hair['drag_force']==[0.4,0.4]
+    assert hair['gravity_power']==[0.0,0.1]
+    assert hair['hit_radius']==[0.0012,0.0015]
+    assert hair['collider_groups_per_chain']==[1,1]
+    cols=res['spring_summary']['collider_summary']
+    assert cols=={'count':2,'sphere':1,'capsule':1,'radius':[0.03,0.08]}
 
 
 @pytest.mark.parametrize('change',[

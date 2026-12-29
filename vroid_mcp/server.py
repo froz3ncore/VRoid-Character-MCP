@@ -119,7 +119,7 @@ list_hair_nodes list_hair_groups get_hair_group_points list_hair_strand_points d
 move_hair_strand_point set_brush_hair_points shape_brush_hair clone_brush_hair scale_brush_hair
 set_procedural_hair duplicate_hair_strand edit_hair_structure list_hair_bone_groups
 generate_hair_bones list_hair_materials set_hair_material inspect_hair_materials
-set_hair_material_color inspect_vrm_hair_collisions
+set_hair_material_color inspect_vrm_hair_collisions inspect_vrm_hair_dynamics
 """.split())
 _COMPACT = _HAIR.union("""
 get_height set_height list_accessories edit_accessories list_accessory_templates list_expressions

@@ -416,60 +416,66 @@ globalThis.createParameterApi = H => {
 
     function listDomain(args) {
         const m = model(args.expected_model);
-        let all = domainEntries(m, args);
-        if (args.domain === 'clothing' && args.category) {
-            all = all.filter(entry => entry.data.category === args.category);
-        }
-        const offset = args.offset ?? 0;
-        const limit = args.limit ?? 200;
-        if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
-            throw Error('INVALID_PAGINATION');
-        }
-        return {
-            model_token: m.token, domain: args.domain, scope: args.scope || null,
-            total: all.length,
-            next_offset: offset + limit < all.length ? offset + limit : null,
-            parameters: all.slice(offset, offset + limit).map(entry => entry.data),
+        const run = () => {
+            let all = domainEntries(m, args);
+            if (args.domain === 'clothing' && args.category) {
+                all = all.filter(entry => entry.data.category === args.category);
+            }
+            const offset = args.offset ?? 0;
+            const limit = args.limit ?? 200;
+            if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+                throw Error('INVALID_PAGINATION');
+            }
+            return {
+                model_token: m.token, domain: args.domain, scope: args.scope || null,
+                total: all.length,
+                next_offset: offset + limit < all.length ? offset + limit : null,
+                parameters: all.slice(offset, offset + limit).map(entry => entry.data),
+            };
         };
+        return args.domain === 'hair_bones' ? withHairBoneEditor(m, run) : run();
     }
 
     function writeDomain(args) {
         if (!args.expected_model) throw Error('EXPECTED_MODEL_REQUIRED');
         const m = model(args.expected_model);
-        const index = new Map(domainEntries(m, args).map(entry => [entry.data.id, entry]));
-        if (!Array.isArray(args.changes) || args.changes.length < 1 || args.changes.length > 64) {
-            throw Error('BATCH_SIZE: 1..64');
-        }
-        const seen = new Set();
-        const planned = args.changes.map(change => {
-            const entry = index.get(change.id);
-            if (!entry) throw Error('UNKNOWN_PARAMETER: ' + change.id);
-            const identity = entry.alias || change.id;
-            if (seen.has(identity)) throw Error('DUPLICATE_PARAMETER_OR_ALIAS: ' + change.id);
-            seen.add(identity);
-            validateValue(entry, change.value);
-            return { entry, next: change.value };
-        });
-        colorState.validateBatch(planned.map(({ entry }) => ({ e: entry })));
-        const affected = [...new Set(planned.flatMap(({ entry }) => entry.data.affected_parameter_ids || []))].sort();
-        const applied = [];
-        for (const { entry, next } of planned) {
-            try {
-                if (entry.write) entry.write(next);
-                else invokeManaged(entry.o, 'set_' + entry.prop, [boxArgument(entry.data.type, next)]);
-                applied.push({
-                    id: entry.data.id,
-                    before: entry.data.value,
-                    after: entry.read ? entry.read() : readValue(entry.o, entry.prop, entry.data.type),
-                    ...(entry.data.type === 'color' ? { requested_value: next } : {}),
-                });
-            } catch (error) {
-                return { ok: false, model_token: m.token, applied, affected_color_parameter_ids: affected,
-                         error: String(error), frame: state.frame };
+        const run = () => {
+            const index = new Map(domainEntries(m, args).map(entry => [entry.data.id, entry]));
+            if (!Array.isArray(args.changes) || args.changes.length < 1 || args.changes.length > 64) {
+                throw Error('BATCH_SIZE: 1..64');
             }
-        }
-        return { ok: true, model_token: m.token, applied, affected_color_parameter_ids: affected,
-                 frame: state.frame };
+            const seen = new Set();
+            const planned = args.changes.map(change => {
+                const entry = index.get(change.id);
+                if (!entry) throw Error('UNKNOWN_PARAMETER: ' + change.id);
+                const identity = entry.alias || change.id;
+                if (seen.has(identity)) throw Error('DUPLICATE_PARAMETER_OR_ALIAS: ' + change.id);
+                seen.add(identity);
+                validateValue(entry, change.value);
+                return { entry, next: change.value };
+            });
+            colorState.validateBatch(planned.map(({ entry }) => ({ e: entry })));
+            const affected = [...new Set(planned.flatMap(({ entry }) => entry.data.affected_parameter_ids || []))].sort();
+            const applied = [];
+            for (const { entry, next } of planned) {
+                try {
+                    if (entry.write) entry.write(next);
+                    else invokeManaged(entry.o, 'set_' + entry.prop, [boxArgument(entry.data.type, next)]);
+                    applied.push({
+                        id: entry.data.id,
+                        before: entry.data.value,
+                        after: entry.read ? entry.read() : readValue(entry.o, entry.prop, entry.data.type),
+                        ...(entry.data.type === 'color' ? { requested_value: next } : {}),
+                    });
+                } catch (error) {
+                    return { ok: false, model_token: m.token, applied, affected_color_parameter_ids: affected,
+                             error: String(error), frame: state.frame };
+                }
+            }
+            return { ok: true, model_token: m.token, applied, affected_color_parameter_ids: affected,
+                     frame: state.frame };
+        };
+        return args.domain === 'hair_bones' ? withHairBoneEditor(m, run) : run();
     }
 
     const HAIR_PARTS = ['HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege'];
@@ -642,6 +648,38 @@ globalThis.createParameterApi = H => {
         return out;
     }
 
+    function boneOverrideCount(m) {
+        try {
+            if (!m.engine || !m.engine.tryMethod || !m.engine.tryMethod('get_BuildModifier')) return -1;
+            const modifier = m.engine.method('get_BuildModifier').invoke();
+            return modifier.field('_boneGroupOverrideMaterials').value.method('get_Count').invoke();
+        } catch (error) {
+            return -1;
+        }
+    }
+
+    function clearBoneEditorOverrides(m) {
+        try {
+            const modifier = m.engine.method('get_BuildModifier').invoke();
+            const count = modifier.field('_boneGroupOverrideMaterials').value.method('get_Count').invoke();
+            if (count > 0 && modifier.tryMethod('ClearBoneGroupOverrideColor')) {
+                invokeManaged(modifier, 'ClearBoneGroupOverrideColor');
+            }
+        } catch (error) { /* runtime without BuildModifier */ }
+    }
+
+    function withHairBoneEditor(m, fn) {
+        // BoneEditor.UpdateLists() installs rainbow override materials on
+        // BuildModifier that block clean screenshots. Clear them whenever this
+        // call introduced them (preserve user-opened BoneEditor overrides).
+        const hadOverrides = boneOverrideCount(m);
+        try {
+            return fn();
+        } finally {
+            if (hadOverrides === 0) clearBoneEditorOverrides(m);
+        }
+    }
+
     function hairBoneEditor(m) {
         const hair = m.root.method('get_HairEditor').invoke();
         let editor = hair.method('get_BoneEditor').invoke();
@@ -661,6 +699,37 @@ globalThis.createParameterApi = H => {
         }
         invokeManaged(editor, 'UpdateLists');
         return editor;
+    }
+
+    function boneGroupStrands(node) {
+        const out = [];
+        if (!node.tryMethod('get_Children')) return out;
+        for (const groupNode of seq(node.method('get_Children').invoke())) {
+            let groupId = null;
+            const groupPath = groupNode.tryField && groupNode.tryField('hairGroupPath');
+            if (groupPath && groupPath.value && !groupPath.value.handle.isNull()) {
+                const gp = groupPath.value;
+                groupId = text(gp.method('get_TransferableId').invoke()) + '/'
+                    + text(gp.method('get_HairGroupId').invoke());
+            }
+            const groupLabel = displayLabel(groupNode, groupId || '');
+            if (!groupNode.tryMethod('get_Children')) continue;
+            for (const strandNode of seq(groupNode.method('get_Children').invoke())) {
+                const strandPath = strandNode.tryField && strandNode.tryField('hairStrandPath');
+                if (!strandPath || !strandPath.value || strandPath.value.handle.isNull()) continue;
+                const sp = strandPath.value;
+                const strandId = text(sp.method('get_TransferableId').invoke()) + '/'
+                    + text(sp.method('get_HairGroupId').invoke()) + '/'
+                    + text(sp.method('get_HairStrandId').invoke());
+                out.push({
+                    id: strandId,
+                    group_id: groupId,
+                    group_label: groupLabel,
+                    label: displayLabel(strandNode, strandId),
+                });
+            }
+        }
+        return out;
     }
 
     function clothingDomain(m) {
@@ -1158,19 +1227,26 @@ globalThis.createParameterApi = H => {
 
             list_hair_bone_groups(args) {
                 const m = model(args.expected_model);
-                hairDesignEditor(m, args.category || 'HairFront');
-                return {
-                    model_token: m.token,
-                    groups: boneGroupList(hairBoneEditor(m)).map(({ n, id }) => ({ id, label: displayLabel(n, id) })),
-                };
+                return withHairBoneEditor(m, () => {
+                    hairDesignEditor(m, args.category || 'HairFront');
+                    return {
+                        model_token: m.token,
+                        groups: boneGroupList(hairBoneEditor(m)).map(({ n, id }) => {
+                            const strands = boneGroupStrands(n);
+                            return { id, label: displayLabel(n, id), strand_count: strands.length, strands };
+                        }),
+                    };
+                });
             },
 
             generate_hair_bones(args) {
                 if (!args.expected_model) throw Error('EXPECTED_MODEL_REQUIRED');
                 const m = model(args.expected_model);
-                hairDesignEditor(m, args.category || 'HairFront');
-                invokeManaged(hairBoneEditor(m), 'GenHairBoneGroup');
-                return { model_token: m.token, frame: state.frame };
+                return withHairBoneEditor(m, () => {
+                    hairDesignEditor(m, args.category || 'HairFront');
+                    invokeManaged(hairBoneEditor(m), 'GenHairBoneGroup');
+                    return { model_token: m.token, frame: state.frame };
+                });
             },
 
             edit_hair_structure(args) {

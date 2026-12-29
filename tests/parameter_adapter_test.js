@@ -147,3 +147,79 @@ assert.throws(()=>api.hairGroupHelpers.hairCategoryNativeType(nativeHair,nativeC
     assert.deepEqual(c2.value, [[0, .5], [1, .1]]);
     console.log('VRoid 2.16 template-less curve control compatibility passed');
 }
+// BoneEditor.UpdateLists() installs override materials on BuildModifier; hair_bones
+// tools must clear them when they introduced them, while preserving user-opened overrides,
+// and list_hair_bone_groups must expose member strands for each bone group.
+{
+    let overrideCount = 0;
+    let clearCalls = 0;
+    const modifier = object({
+        ClearBoneGroupOverrideColor: () => { clearCalls += 1; overrideCount = 0; },
+    }, {
+        _boneGroupOverrideMaterials: object({get_Count: () => overrideCount}),
+    });
+    const engineWithMod = object({get_BuildModifier: () => modifier});
+    const strandPath = object({get_TransferableId: () => 't1', get_HairGroupId: () => 'g1', get_HairStrandId: () => 's1'});
+    const groupPath = object({get_TransferableId: () => 't1', get_HairGroupId: () => 'g1'});
+    const bonePath = object({get_TransferableId: () => 't1', get_BoneGroupId: () => 'b1'});
+    const strandNode = object({get_TranslatedDisplayName: () => 'Cover.04'}, {hairStrandPath: strandPath});
+    const hairGroupNode = object({get_TranslatedDisplayName: () => 'Cover', get_Children: () => list(strandNode)}, {hairGroupPath: groupPath});
+    const boneGroupNode = object({get_TranslatedDisplayName: () => 'Bone Group', get_Children: () => list(hairGroupNode)}, {boneGroupPath: bonePath});
+    const boneEditor = object({
+        UpdateLists: () => { overrideCount = 4; },
+        get_GroupedBoneGroups: () => list(boneGroupNode),
+        get_BoneGroupGeneration: () => object({get_Count: () => 14, get_Edge: () => 0.1}),
+        GenHairBoneGroup: () => { overrideCount = 4; },
+    });
+    const design3 = object({get_HairGroups: () => list(), UpdateLists: () => undefined});
+    const hair3 = object({
+        get_Model: () => object({SetTransferableType: () => undefined}),
+        get_DesignEditor: () => design3,
+        get_BoneEditor: () => boneEditor,
+    });
+    const cat3 = object({get_TranslationKey: () => 'Native.HairFront'},
+        {_categoryModel: object({}, {transferableGroupType: 'native-group-type-front'})});
+    const ctx3 = {
+        token: 'bones1', engine: engineWithMod,
+        context: object({
+            GetActiveLeafTransferables: () => object({get_Values: () => list(
+                object({get_GroupId: () => 'owner-f', get_Type: () => 'TransferableType.N00.HairFront'}))}),
+            GetActiveTransferableGroupInfo: () => object({get_Type: () => 'native-group-type-front'}),
+        }),
+        root: object({
+            get_Resources: () => object(),
+            get_HairEditor: () => hair3,
+        }),
+        main: object({get_CurrentFile: () => object({get_Engine: () => object()})}),
+    };
+    const propVm = object({
+        get_BoneCount: () => 1, get_SpringRootRate: () => 0.89, get_Stiffness: () => 0.96,
+        get_Gravity: () => 0, get_ColliderRadius: () => 0.001,
+    });
+    const api3 = createParameterApi({
+        model: () => ctx3,
+        cls: () => ({alloc: () => propVm}), text: x => x,
+        entries: () => [], details: () => ({}), parameterMetadata: () => ({}),
+        selector: () => hairSelector,
+        categories: () => [cat3],
+        invokeManaged: (o, name, args = []) => name === '.ctor' ? undefined : o.method(name).invoke(...args),
+    });
+    const groupsRes = api3.operations.list_hair_bone_groups({expected_model: 'bones1', category: 'HairFront'});
+    assert.equal(groupsRes.groups.length, 1);
+    assert.equal(groupsRes.groups[0].strand_count, 1);
+    assert.deepEqual(groupsRes.groups[0].strands, [{id: 't1/g1/s1', group_id: 't1/g1', group_label: 'Cover', label: 'Cover.04'}]);
+    assert.equal(overrideCount, 0, 'list_hair_bone_groups must clear introduced bone overrides');
+    assert.equal(clearCalls, 1);
+    api3.operations.list_parameters({expected_model: 'bones1', domain: 'hair_bones', category: 'HairFront'});
+    assert.equal(overrideCount, 0, 'list_parameters(hair_bones) must clear introduced bone overrides');
+    assert.equal(clearCalls, 2);
+    api3.operations.generate_hair_bones({expected_model: 'bones1', category: 'HairFront'});
+    assert.equal(overrideCount, 0, 'generate_hair_bones must clear introduced bone overrides');
+    assert.equal(clearCalls, 3);
+    // Pre-existing user bone overrides must be preserved.
+    overrideCount = 3;
+    api3.operations.list_hair_bone_groups({expected_model: 'bones1', category: 'HairFront'});
+    assert.equal(overrideCount, 4, 'pre-existing bone overrides must not be cleared');
+    assert.equal(clearCalls, 3);
+    console.log('Hair bone editor override cleanup and strand membership passed');
+}
