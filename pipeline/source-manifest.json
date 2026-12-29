@@ -2,9 +2,9 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 556,
- "total_bytes": 4242052,
+ "total_bytes": 4264487,
  "tool_count": 173,
- "toolset_hash": "sha256:512bfbbe1501681ceaa525476879fb7e3dd46988066bfe9603deea3a78540d48",
+ "toolset_hash": "sha256:f69d5accc87c07e9402ac3c44eda1b3cf156ea42a6087a5070c3f126e864c4fe",
  "files": [
   {
    "path": ".github/workflows/checks.yml",
@@ -1668,8 +1668,8 @@
   },
   {
    "path": "tests/test_hair_geometry.py",
-   "bytes": 6628,
-   "sha256": "15ecaa385ffa3be577dd1bb8c49b19f6441986d076159247375651b477966fcc"
+   "bytes": 9272,
+   "sha256": "e205a6d69f5f95f95d74b6ebbc4326c1e3a5f8134c188259a17d498d2018ab87"
   },
   {
    "path": "tests/test_hair_group_runtime.py",
@@ -1723,8 +1723,8 @@
   },
   {
    "path": "tests/test_ordinary_vrm_options.py",
-   "bytes": 24059,
-   "sha256": "dfd334630629ede68e9c0401cf6c076ee1b7359178217f0ef39f8c21e7577ff8"
+   "bytes": 25735,
+   "sha256": "340ec9335b7b9f7d76f0a8b3aab698fe47a4be571987fdb6f87adad4c30f7e08"
   },
   {
    "path": "tests/test_parameter_labels.py",
@@ -2143,8 +2143,8 @@
   },
   {
    "path": "vroid_mcp/bridge.py",
-   "bytes": 27883,
-   "sha256": "f08e3126d3cebefc571a19373fd6651d3448f39b467503ec7e0f16248c90bb43"
+   "bytes": 28225,
+   "sha256": "f6cb7694154e13b1d4e3e2e3cad80a0feb54126c3473bb1741b948f10c60f614"
   },
   {
    "path": "vroid_mcp/capture_quality.py",
@@ -2508,8 +2508,8 @@
   },
   {
    "path": "vroid_mcp/hair_geometry.py",
-   "bytes": 28036,
-   "sha256": "6a11210f461270af78ab3590c54a29ef1880e4cb84e84cbf0560b8a68f96aee0"
+   "bytes": 43709,
+   "sha256": "d54773c2563360f6d404ae4e20553eb94e8cc9b6401c2a1a8884dd85a40e7b84"
   },
   {
    "path": "vroid_mcp/lab_lock.py",
@@ -2593,8 +2593,8 @@
   },
   {
    "path": "vroid_mcp/runtime_ordinary.py",
-   "bytes": 22742,
-   "sha256": "64ca4392c8ab9e2b5872e0616b96ede4914ac4269fefb4cf1012c280bfc6e212"
+   "bytes": 23865,
+   "sha256": "89898729f5fab1dab399bef4fbc1c09c03685849b62a8d14d6c2728654379204"
   },
   {
    "path": "vroid_mcp/runtime_preview.py",
@@ -2713,8 +2713,8 @@
   },
   {
    "path": "vroid_mcp/tools_hair.py",
-   "bytes": 21157,
-   "sha256": "3551f3d777b0f03cd9e9dd607970a83374f7fe0af6580122fbc1ffdaee7e178f"
+   "bytes": 22134,
+   "sha256": "ac24b4e46d91bb821b6ee30f8bacd6e9f899fa7682fc14abc272dc3fee00815b"
   },
   {
    "path": "vroid_mcp/tools_help.py",

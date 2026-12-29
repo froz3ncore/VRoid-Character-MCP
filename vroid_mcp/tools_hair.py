@@ -344,8 +344,13 @@ def register_offline(offline_tool, lab, read):
         focus_mm: Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)] | None = None,
         strand_tips: dict[str, HairPathPoint] | None = None,
         tip_match_mm: FiniteFloat = Field(default=5.0, gt=0, le=50.0),
+        include_strand_widths: StrictBool = False,
+        exposed_views: list[Literal['front', 'portrait', 'angle', 'right', 'back', 'left']] | None = None,
+        exposed_size: StrictInt = Field(default=512, ge=128, le=1024),
+        exposed_min_px: FiniteFloat = Field(default=3.0, gt=0, le=500.0),
+        intergroup_only: StrictBool = False,
     ) -> dict:
-        """Inspect a lab saves/ VRM 1.0 offline for strict hair intersections and optional coverage.
+        """Inspect a lab saves/ VRM 1.0 offline for strict hair intersections, coverage and strand widths.
 
         Checks strict transverse triangle intersections between hair strand meshes
         (set include_base_hair=true to also include scalp base hair) and face_skin
@@ -354,9 +359,13 @@ def register_offline(offline_tool, lab, read):
         (+Y up, +Z front). Export with combine_hair=false to attribute collisions to
         individual hair mesh parts with bounding boxes and centroids; pass optional
         strand_tips ({label: tip_head_vrm_mm} from get_hair_group_points) to map
-        exported HairNNN parts back to native strand labels automatically. Does not
-        start Studio; does not cover coplanar overlap, tangency, expressions, or
-        dynamic physics.
+        exported HairNNN parts back to native strand labels automatically. Set
+        include_coverage=true for rear scalp coverage and the widest opening locations
+        with adjacent strand labels; set include_strand_widths=true to measure each
+        strand's exported cross-section chord width (mm); set exposed_views (with
+        target='hair') to filter out hidden root/interior overlap and rank surface-
+        exposed hair-to-hair crossings in pure NumPy without Blender. Does not start
+        Studio; excludes coplanar overlap, tangency, expressions, and dynamic physics.
         """
         path = wear_input(lab, filename, ('.vrm',))
         return await asyncio.to_thread(
@@ -374,4 +383,9 @@ def register_offline(offline_tool, lab, read):
             focus_mm=focus_mm,
             strand_tips=strand_tips,
             tip_match_mm=tip_match_mm,
+            include_strand_widths=include_strand_widths,
+            exposed_views=exposed_views,
+            exposed_size=exposed_size,
+            exposed_min_px=exposed_min_px,
+            intergroup_only=intergroup_only,
         )

@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
  "tool_count": 173,
- "toolset_hash": "sha256:512bfbbe1501681ceaa525476879fb7e3dd46988066bfe9603deea3a78540d48",
+ "toolset_hash": "sha256:f69d5accc87c07e9402ac3c44eda1b3cf156ea42a6087a5070c3f126e864c4fe",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -775,10 +775,15 @@
   },
   "inspect_vrm_hair_collisions": {
    "parameters": [
+    "exposed_min_px",
+    "exposed_size",
+    "exposed_views",
     "filename",
     "focus_mm",
     "include_base_hair",
     "include_coverage",
+    "include_strand_widths",
+    "intergroup_only",
     "pitch_mm",
     "strand_tips",
     "target",

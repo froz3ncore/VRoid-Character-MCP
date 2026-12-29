@@ -434,7 +434,15 @@ async def settle(subject, after_frame: int = -1) -> dict:
     deadline = time.monotonic() + 30
     quiet = 0
     while time.monotonic() < deadline:
-        result = await call(subject, 'status')
+        try:
+            result = await call(subject, 'status')
+        except Exception as error:
+            if 'MAIN_THREAD_TIMEOUT: not executed' not in str(error) or getattr(subject, 'dead', False):
+                raise
+            quiet = 0
+            record(subject, {'event': 'settle-status-wait', 'reason': str(error)})
+            await asyncio.sleep(.25)
+            continue
         png = result.get('png_decoder', {})
         if png.get('fatal'):
             subject.uncertain = True

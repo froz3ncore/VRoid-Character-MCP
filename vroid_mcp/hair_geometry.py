@@ -34,12 +34,9 @@ def _bipartite_ranges(lo_x, hi_x, lo_y, hi_y, axis, strict_left):
     return order_y, starts, lengths
 
 
-def _candidates_bipartite(tris, layers, val_a, val_b):
-    idx_a = np.flatnonzero(layers == val_a)
-    idx_b = np.flatnonzero(layers == val_b)
+def _candidates_bipartite_indices(low, high, idx_a, idx_b):
     if not len(idx_a) or not len(idx_b):
         return
-    low, high = tris.min(axis=1), tris.max(axis=1)
     # Prune each set against the other set's global AABB before sweeping.
     a_lo_box, a_hi_box = low[idx_a].min(axis=0), high[idx_a].max(axis=0)
     b_lo_box, b_hi_box = low[idx_b].min(axis=0), high[idx_b].max(axis=0)
@@ -76,29 +73,43 @@ def _candidates_bipartite(tris, layers, val_a, val_b):
                 yield a[keep], b[keep]
 
 
+def _candidates_divide_conquer(low, high, layers, uniq):
+    # Order layers spatially along the longest centroid axis so recursive
+    # bisections maximize AABB separation and check every cross-layer pair once.
+    by_layer = []
+    centers = []
+    for val in uniq:
+        idx = np.flatnonzero(layers == val)
+        by_layer.append(idx)
+        centers.append((low[idx].min(axis=0) + high[idx].max(axis=0)) * 0.5)
+    centers = np.asarray(centers, dtype=float)
+    axis = int(np.argmax(np.ptp(centers, axis=0)))
+    order = np.argsort(centers[:, axis])
+    groups = [by_layer[i] for i in order]
+
+    def recurse(lo_i, hi_i):
+        if hi_i - lo_i < 2:
+            return
+        mid = (lo_i + hi_i) // 2
+        idx_a = np.concatenate(groups[lo_i:mid])
+        idx_b = np.concatenate(groups[mid:hi_i])
+        yield from _candidates_bipartite_indices(low, high, idx_a, idx_b)
+        yield from recurse(lo_i, mid)
+        yield from recurse(mid, hi_i)
+
+    yield from recurse(0, len(groups))
+
+
 def _candidates(tris, layers):
     uniq = np.unique(layers)
     if len(uniq) < 2:
         return
-    if len(uniq) == 2:
-        yield from _candidates_bipartite(tris, layers, uniq[0], uniq[1])
-        return
-    # Sweep the longest axis then reject disjoint boxes on either other axis.
     low, high = tris.min(axis=1), tris.max(axis=1)
-    axis = int(np.argmax(np.ptp(low, axis=0)))
-    order = np.argsort(low[:, axis])
-    stop = np.searchsorted(low[order, axis], high[order, axis], side='right')
-    lengths = stop - np.arange(1, len(order)+1)
-    prefix = np.r_[0, lengths.cumsum()]
-    if prefix[-1] > 150_000_000:
-        raise ValueError('Excessive triangle overlap in sweep. Reduce the export mesh.')
-    for offset in range(0, prefix[-1], 200_000):
-        k = np.arange(offset, min(offset+200_000, prefix[-1]))
-        i = np.searchsorted(prefix, k, side='right') - 1
-        a, b = order[i], order[i+1+k-prefix[i]]
-        keep = (layers[a] != layers[b]) & (low[a] <= high[b]).all(1) & (low[b] <= high[a]).all(1)
-        if keep.any():
-            yield a[keep], b[keep]
+    if len(uniq) == 2:
+        yield from _candidates_bipartite_indices(
+            low, high, np.flatnonzero(layers == uniq[0]), np.flatnonzero(layers == uniq[1]))
+        return
+    yield from _candidates_divide_conquer(low, high, layers, uniq)
 
 
 def _proper_segments(a, b):
@@ -443,6 +454,305 @@ def match_strand_tips(g: Geometry, strand_tips: dict[str, list[float]],
     }
 
 
+def measure_strand_widths(path: Path, g: Geometry | None = None) -> list[dict]:
+    """Measure per-hair-part cross-section maximum chord width (mm) along UV rings in a VRM 1.0."""
+    glb = read_glb(path)
+    doc = glb.gltf
+    world = _world_matrices(doc)
+    bones = doc['extensions']['VRMC_vrm']['humanoid']['humanBones']
+    head = world[bones['head']['node']][:3, 3] * 1000
+    rows = []
+    part_index = 0
+    for i in sorted(world):
+        node = doc['nodes'][i]
+        if 'mesh' not in node:
+            continue
+        mesh = doc['meshes'][node['mesh']]
+        cache = {}
+        for j, p in enumerate(mesh['primitives']):
+            material = doc['materials'][p['material']]['name'] if 'material' in p else ''
+            name = node.get('name', str(i))
+            role, _ = classify_material_semantic(material, name, j)
+            if role == 'hair':
+                attrs = p['attributes']
+                key = tuple(sorted(attrs.items()))
+                if key not in cache:
+                    cache[key] = _positions(glb, world, i, attrs) * 1000 - head
+                xyz = cache[key]
+                max_chord = mean_chord = None
+                ring_count = 0
+                if 'TEXCOORD_0' in attrs:
+                    uv = glb.read_accessor(attrs['TEXCOORD_0']).astype(float)
+                    rings = uv[:, 1]
+                    chords = []
+                    for rv in np.unique(rings):
+                        pts = xyz[rings == rv]
+                        if len(pts) < 2:
+                            continue
+                        if len(pts) <= 64:
+                            chords.append(float(np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=-1).max()))
+                        else:
+                            chords.append(float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0))))
+                    ring_count = len(chords)
+                    if chords:
+                        max_chord = round(max(chords), 3)
+                        mean_chord = round(float(np.mean(chords)), 3)
+                rows.append({
+                    'part_index': part_index,
+                    'name': name,
+                    'material': material,
+                    'max_chord_mm': max_chord,
+                    'mean_chord_mm': mean_chord,
+                    'ring_count': ring_count,
+                })
+            part_index += 1
+    return rows
+
+
+_EXPOSED_VIEW_YAWS = {
+    'front': 0.0,
+    'portrait': 12.0,
+    'angle': 45.0,
+    'right': 90.0,
+    'back': 180.0,
+    'left': -90.0,
+}
+
+
+def _raster_perspective_ids(tris, labels, cam_pos, right, up, forward, focal_px, size):
+    """Vectorized perspective Z-buffer returning (depth_mm, part_id) for all triangles."""
+    rel = tris - cam_pos
+    depth = rel @ forward
+    in_front = (depth > 50.0).all(axis=1)
+    if not in_front.any():
+        return np.full((size, size), np.inf, dtype=np.float32), np.full((size, size), -1, dtype=np.int32)
+    rel = rel[in_front]
+    depth = depth[in_front]
+    lab = labels[in_front]
+    half = size * 0.5
+    px = half + (rel @ right) * (focal_px / depth)
+    py = half - (rel @ up) * (focal_px / depth)
+    xy = np.stack([px, py], axis=2)
+    low = np.maximum(np.ceil(xy.min(axis=1)), 0).astype(int)
+    high = np.minimum(np.floor(xy.max(axis=1)), size - 1).astype(int)
+    span = np.maximum(high - low + 1, 0)
+    visible_tri = (span[:, 0] > 0) & (span[:, 1] > 0)
+    if not visible_tri.any():
+        return np.full((size, size), np.inf, dtype=np.float32), np.full((size, size), -1, dtype=np.int32)
+    xy, depth, lab, low, span = xy[visible_tri], depth[visible_tri], lab[visible_tri], low[visible_tri], span[visible_tri]
+    areas = span[:, 0].astype(np.int64) * span[:, 1].astype(np.int64)
+    prefix = np.r_[0, areas.cumsum()]
+    total_cells = int(prefix[-1])
+    if total_cells > 120_000_000:
+        raise ValueError('EXPOSED_RASTER_BUDGET_EXCEEDED: reduce exposed_size')
+    z_buf = np.full(size * size, np.inf, dtype=np.float32)
+    id_buf = np.full(size * size, -1, dtype=np.int32)
+    for offset in range(0, total_cells, 250_000):
+        k = np.arange(offset, min(offset + 250_000, total_cells), dtype=np.int64)
+        idx = np.searchsorted(prefix, k, side='right') - 1
+        local = k - prefix[idx]
+        v, u = np.divmod(local, span[idx, 0])
+        x = low[idx, 0] + u
+        y = low[idx, 1] + v
+        p, q, r = xy[idx].transpose(1, 2, 0)
+        ax, ay = q - p
+        bx, by = r - p
+        det = ax * by - ay * bx
+        dx, dy = x - p[0], y - p[1]
+        good = np.abs(det) > 1e-8
+        den = np.where(good, det, 1.0)
+        a = (dx * by - dy * bx) / den
+        b = (ax * dy - ay * dx) / den
+        inside = good & (a >= -1e-4) & (b >= -1e-4) & (a + b <= 1.0 + 1e-4)
+        if not inside.any():
+            continue
+        ti = idx[inside]
+        aa, bb = a[inside], b[inside]
+        # Perspective-correct depth interpolation: 1/z is linear in screen space.
+        inv_z = (1.0 - aa - bb) / depth[ti, 0] + aa / depth[ti, 1] + bb / depth[ti, 2]
+        z_val = (1.0 / inv_z).astype(np.float32)
+        pix = (y[inside] * size + x[inside]).astype(np.int64)
+        # Sort descending by z so closer samples win when assigning into id_buf.
+        order = np.argsort(-z_val)
+        pix, z_val, tri_lab = pix[order], z_val[order], lab[ti[order]]
+        closer = z_val < z_buf[pix]
+        if closer.any():
+            # Apply in order so multiple triangles hitting the same pixel in one chunk keep the nearest.
+            z_buf[pix[closer]] = z_val[closer]
+            id_buf[pix[closer]] = tri_lab[closer]
+    return z_buf.reshape(size, size), id_buf.reshape(size, size)
+
+
+def analyze_exposed_crossings(
+    g: Geometry,
+    pair_parts: np.ndarray,
+    seg: np.ndarray,
+    *,
+    matched: dict | None = None,
+    views: list[str] | None = None,
+    size: int = 512,
+    fov_deg: float = 15.5,
+    distance_mm: float = 1650.0,
+    step_mm: float = 1.0,
+    min_px: float = 3.0,
+    intergroup_only: bool = False,
+) -> dict:
+    """Filter hair-to-hair crossing segments to surface-exposed visible edges across camera views."""
+    selected_views = list(_EXPOSED_VIEW_YAWS) if views is None else list(views)
+    unknown = [v for v in selected_views if v not in _EXPOSED_VIEW_YAWS]
+    if unknown:
+        raise ValueError('INVALID_EXPOSED_VIEWS: ' + ', '.join(unknown))
+    if not 128 <= size <= 1024:
+        raise ValueError('INVALID_EXPOSED_SIZE: use 128..1024')
+    if not len(seg):
+        return {
+            'size': size, 'fov_deg': fov_deg, 'min_px': min_px, 'intergroup_only': intergroup_only,
+            'total_exposed_px': 0.0, 'exposed_pair_count': 0, 'views': {v: {'count': 0, 'total_px': 0.0} for v in selected_views},
+            'pairs': [],
+        }
+    matched = matched or {}
+
+    def part_label(pid):
+        name = g.parts[int(pid)]['name']
+        return matched[name]['label'] if name in matched else name
+
+    def group_prefix(lbl):
+        return lbl.split('.', 1)[0] if '.' in lbl else lbl
+
+    unique_pairs, pair_inv = np.unique(pair_parts, axis=0, return_inverse=True)
+    pair_inv = pair_inv.ravel()
+    pair_meta = []
+    for a_id, b_id in unique_pairs.tolist():
+        la, lb = sorted([part_label(a_id), part_label(b_id)])
+        same_grp = group_prefix(la) == group_prefix(lb) if (matched and '.' in la and '.' in lb) else False
+        pair_meta.append((int(a_id), int(b_id), la, lb, same_grp))
+
+    seg_len = np.linalg.norm(seg[:, 0] - seg[:, 1], axis=1)
+    ns = np.maximum(np.ceil(seg_len / step_mm).astype(int), 1)
+    si = np.repeat(np.arange(len(seg)), ns)
+    starts = np.r_[0, np.cumsum(ns[:-1])]
+    t0 = (np.arange(len(si)) - starts[si]) / ns[si]
+    t1 = t0 + 1.0 / ns[si]
+    delta = seg[si, 1] - seg[si, 0]
+    p0 = seg[si, 0] + delta * t0[:, None]
+    p1 = seg[si, 0] + delta * t1[:, None]
+    mid = 0.5 * (p0 + p1)
+    sample_pair_idx = pair_inv[si]
+    sample_pa = pair_parts[si, 0]
+    sample_pb = pair_parts[si, 1]
+
+    target_y = g.eye_y + 10.5
+    focal_px = (size * 0.5) / np.tan(np.radians(fov_deg * 0.5))
+    half = size * 0.5
+    per_pair_views = [{} for _ in range(len(unique_pairs))]
+    view_summary = {}
+
+    for vname in selected_views:
+        rad = np.radians(_EXPOSED_VIEW_YAWS[vname])
+        out_dir = np.array([np.sin(rad), 0.0, np.cos(rad)], dtype=float)
+        forward = -out_dir
+        right = np.array([np.cos(rad), 0.0, -np.sin(rad)], dtype=float)
+        up = np.array([0.0, 1.0, 0.0], dtype=float)
+        cam_pos = out_dir * distance_mm + np.array([0.0, target_y, 0.0], dtype=float)
+
+        z_buf, id_buf = _raster_perspective_ids(g.triangles, g.labels, cam_pos, right, up, forward, focal_px, size)
+
+        rm = mid - cam_pos
+        dm = rm @ forward
+        keep_front = (mid @ out_dir > -10.0) & (dm > 50.0)
+        if not keep_front.any():
+            view_summary[vname] = {'count': 0, 'intergroup_count': 0, 'total_px': 0.0}
+            continue
+        fi = np.flatnonzero(keep_front)
+        r0 = p0[fi] - cam_pos
+        r1 = p1[fi] - cam_pos
+        d0 = r0 @ forward
+        d1 = r1 @ forward
+        u0 = half + (r0 @ right) * (focal_px / d0)
+        v0 = half - (r0 @ up) * (focal_px / d0)
+        u1 = half + (r1 @ right) * (focal_px / d1)
+        v1 = half - (r1 @ up) * (focal_px / d1)
+        um = half + (rm[fi] @ right) * (focal_px / dm[fi])
+        vm = half - (rm[fi] @ up) * (focal_px / dm[fi])
+        ln = np.hypot(u1 - u0, v1 - v0)
+
+        iu = np.rint(um).astype(int)
+        iv = np.rint(vm).astype(int)
+        in_bounds = (iu >= 1) & (iu < size - 1) & (iv >= 1) & (iv < size - 1) & (ln > 1e-3)
+        if not in_bounds.any():
+            view_summary[vname] = {'count': 0, 'intergroup_count': 0, 'total_px': 0.0}
+            continue
+        fi = fi[in_bounds]
+        iu, iv = iu[in_bounds], iv[in_bounds]
+        u0, v0, u1, v1, ln = u0[in_bounds], v0[in_bounds], u1[in_bounds], v1[in_bounds], ln[in_bounds]
+        dm_f = dm[fi]
+
+        # Sample must be at or in front of the nearest rasterized surface (allowing 1.2 mm depth tolerance).
+        surf_z = z_buf[iv, iu]
+        near_surf = dm_f <= surf_z + 1.2
+        if not near_surf.any():
+            view_summary[vname] = {'count': 0, 'intergroup_count': 0, 'total_px': 0.0}
+            continue
+        fi = fi[near_surf]
+        iu, iv = iu[near_surf], iv[near_surf]
+        u0, v0, u1, v1, ln = u0[near_surf], v0[near_surf], u1[near_surf], v1[near_surf], ln[near_surf]
+
+        # Check ±1 px perpendicular to the projected segment: both intersecting parts must appear on opposite sides.
+        du = (u1 - u0) / ln
+        dv = (v1 - v0) / ln
+        pu = np.rint(-dv).astype(int)
+        pv = np.rint(du).astype(int)
+        # Fallback if rounding gave (0, 0)
+        zero_p = (pu == 0) & (pv == 0)
+        pu[zero_p] = 1
+        id_l = id_buf[np.clip(iv - pv, 0, size - 1), np.clip(iu - pu, 0, size - 1)]
+        id_r = id_buf[np.clip(iv + pv, 0, size - 1), np.clip(iu + pu, 0, size - 1)]
+        pa = sample_pa[fi]
+        pb = sample_pb[fi]
+        exposed = ((id_l == pa) & (id_r == pb)) | ((id_l == pb) & (id_r == pa))
+        if not exposed.any():
+            view_summary[vname] = {'count': 0, 'intergroup_count': 0, 'total_px': 0.0}
+            continue
+        weights = np.bincount(sample_pair_idx[fi[exposed]], weights=ln[exposed], minlength=len(unique_pairs))
+        v_count = v_inter = 0
+        v_sum = 0.0
+        for k in np.flatnonzero(weights >= min_px):
+            if intergroup_only and pair_meta[k][4]:
+                continue
+            px_val = round(float(weights[k]), 2)
+            per_pair_views[k][vname] = px_val
+            v_count += 1
+            if not pair_meta[k][4]:
+                v_inter += 1
+            v_sum += px_val
+        view_summary[vname] = {'count': v_count, 'intergroup_count': v_inter, 'total_px': round(v_sum, 2)}
+
+    rows = []
+    for k, vdict in enumerate(per_pair_views):
+        if not vdict:
+            continue
+        a_id, b_id, la, lb, same_grp = pair_meta[k]
+        total_px = round(sum(vdict.values()), 2)
+        rows.append({
+            'parts': [g.parts[a_id]['name'], g.parts[b_id]['name']],
+            'strand_labels': [la, lb],
+            'same_group': same_grp,
+            'total_exposed_px': total_px,
+            'views': vdict,
+        })
+    rows.sort(key=lambda r: (-r['total_exposed_px'], r['strand_labels']))
+    return {
+        'size': size,
+        'fov_deg': fov_deg,
+        'min_px': min_px,
+        'intergroup_only': intergroup_only,
+        'total_exposed_px': round(sum(r['total_exposed_px'] for r in rows), 2),
+        'exposed_pair_count': len(rows),
+        'views': view_summary,
+        'pairs': rows[:60],
+    }
+
+
 def inspect_collisions(
     path: Path,
     *,
@@ -458,6 +768,11 @@ def inspect_collisions(
     focus_mm: list[float] | None = None,
     strand_tips: dict[str, list[float]] | None = None,
     tip_match_mm: float = 5.0,
+    include_strand_widths: bool = False,
+    exposed_views: list[str] | None = None,
+    exposed_size: int = 512,
+    exposed_min_px: float = 3.0,
+    intergroup_only: bool = False,
 ) -> dict:
     """Inspect strict transverse triangle intersections between hair and skin/hair in a VRM 1.0."""
     if target not in ('face_skin', 'body_skin', 'all_skin', 'hair'):
@@ -585,6 +900,7 @@ def inspect_collisions(
         'scope': 'Default rest pose strict transverse triangle intersections only; '
                  'excludes coplanar overlap, tangency, expressions, and dynamic physics.',
     }
+    matched = {}
     if strand_tips is not None:
         attribution = match_strand_tips(g, strand_tips, max_distance_mm=tip_match_mm)
         matched = attribution['matched']
@@ -595,21 +911,74 @@ def inspect_collisions(
             elif 'parts' in row:
                 row['strand_labels'] = [matched[n]['label'] if n in matched else None for n in row['parts']]
         result['strand_attribution'] = attribution
+    if intergroup_only and target == 'hair' and matched:
+        def _grp(lbl):
+            return lbl.split('.', 1)[0] if (lbl and '.' in lbl) else lbl
+        result['colliding_parts'] = [
+            row for row in result['colliding_parts']
+            if not (row.get('strand_labels') and _grp(row['strand_labels'][0]) == _grp(row['strand_labels'][1]))
+        ]
     if include_coverage:
         focus = focus_mm if focus_mm is not None else [-130.0, 100.0, 70.0]
         if len(focus) != 3 or not all(np.isfinite(v) for v in focus) or focus[0] >= focus[1] or focus[2] <= 0:
             raise ValueError('INVALID_COVERAGE_FOCUS: supply [low_y_mm, high_y_mm, half_width_mm]')
         grid = Grid.around([g], pitch_mm)
         view = project(g, grid)
-        cov, _, _ = summarize(g, grid, view, focus)
+        focus_mask = ((grid.y[:, None] >= focus[0]) & (grid.y[:, None] <= focus[1]) &
+                      (np.abs(grid.x) <= focus[2]))
+        gap = view['gap'] & focus_mask
+        scalp = view['scalp']
+        scalp_area = _area(scalp, grid)
+        covered = _area(scalp & view['covered'], grid)
+        rows = _opening_rows(gap, view, grid, g.parts)
+        def _part_ref(pid):
+            if pid is None or pid < 0 or pid >= len(g.parts):
+                return None, None
+            name = g.parts[pid]['name']
+            return name, (matched[name]['label'] if name in matched else None)
+        top_openings = []
+        for row in sorted(rows, key=lambda r: (-r['width_mm'], r['y_mm'], r['x_mm']))[:20]:
+            mn_name, mn_strand = _part_ref(row['minus_x_part'])
+            pl_name, pl_strand = _part_ref(row['plus_x_part'])
+            entry = {
+                'x_mm': round(row['x_mm'], 2), 'y_mm': round(row['y_mm'], 2),
+                'width_mm': round(row['width_mm'], 2),
+                'minus_x_part': mn_name, 'plus_x_part': pl_name,
+                'behind': row['behind'],
+            }
+            if matched:
+                entry['minus_x_strand'] = mn_strand
+                entry['plus_x_strand'] = pl_strand
+            top_openings.append(entry)
         result['coverage'] = {
             'pitch_mm': pitch_mm,
             'focus_mm': list(focus),
-            'scalp_projection_mm2': cov['scalp_projection_mm2'],
-            'scalp_uncovered_mm2': cov['scalp_uncovered_mm2'],
-            'scalp_covered_percent': cov['scalp_covered_percent'],
-            'gap_mm2': cov['gap_mm2'],
-            'no_hair_mm2': cov['no_hair_mm2'],
-            'max_gap_mm': cov['max_gap_mm'],
+            'scalp_projection_mm2': scalp_area,
+            'scalp_uncovered_mm2': round(scalp_area - covered, 3),
+            'scalp_covered_percent': round(100 * covered / scalp_area, 3) if scalp_area else None,
+            'gap_mm2': _area(gap, grid),
+            'no_hair_mm2': _area(gap & (view['layers'] == 0), grid),
+            'max_gap_mm': max((r['width_mm'] for r in rows), default=0),
+            'opening_count': len(rows),
+            'openings': top_openings,
         }
+    if include_strand_widths:
+        widths = measure_strand_widths(path, g)
+        if matched:
+            for row in widths:
+                if row['name'] in matched:
+                    row['strand_label'] = matched[row['name']]['label']
+        result['strand_widths_mm'] = widths
+    if exposed_views is not None:
+        if target != 'hair':
+            raise ValueError('EXPOSED_VIEWS_HAIR_TARGET_REQUIRED: use target="hair" with exposed_views')
+        pair_parts = np.sort(scoped_labels[pairs], axis=1) if len(seg) else np.empty((0, 2), int)
+        result['exposed_crossings'] = analyze_exposed_crossings(
+            g, pair_parts, seg,
+            matched=matched,
+            views=exposed_views if len(exposed_views) else None,
+            size=exposed_size,
+            min_px=exposed_min_px,
+            intergroup_only=intergroup_only,
+        )
     return result

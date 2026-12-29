@@ -108,10 +108,22 @@ class OrdinaryTools:
             return dict(model_token=expected_model, registered_item=row,
                         path=info['path'], bytes=info['bytes'], sha256=info['sha256'])
 
+    async def _poll_readonly(self, op, args, deadline):
+        """Retry pure read-only polls only when main_thread.js proves the job never executed."""
+        while True:
+            try:
+                return await self._call(op, args) if args is not None else await self._call(op)
+            except Exception as error:
+                if ('MAIN_THREAD_TIMEOUT: not executed' not in str(error)
+                        or getattr(self, 'dead', False)
+                        or time.monotonic() >= deadline):
+                    raise
+                await asyncio.sleep(.25)
+
     async def _require_live_model(self, token):
         if not isinstance(token, str) or not token:
             raise ValueError('EXPECTED_MODEL_REQUIRED: pass a fresh model_token')
-        status = await self._call('status')
+        status = await self._poll_readonly('status', None, time.monotonic() + 30)
         if not status.get('model_ready') or status.get('model_token') != token:
             raise ValueError('STALE_MODEL: list parameters again')
 
@@ -228,7 +240,16 @@ class OrdinaryTools:
             deadline = time.monotonic() + timeout
             quiet = 0
             while True:
-                state = await self._call('vrm_export_state', args)
+                try:
+                    state = await self._call('vrm_export_state', args)
+                except Exception as error:
+                    if ('MAIN_THREAD_TIMEOUT: not executed' not in str(error)
+                            or getattr(self, 'dead', False)
+                            or time.monotonic() >= deadline):
+                        raise
+                    quiet = 0
+                    await asyncio.sleep(.25)
+                    continue
                 if state.get('model_token') != args['expected_model']:
                     raise RuntimeError('MODEL_CHANGED_DURING_OPERATION')
                 quiet = quiet + 1 if state.get('ready') else 0
@@ -245,7 +266,7 @@ class OrdinaryTools:
 
     async def _vrm_screen(self, args, *, fresh=False):
         try:
-            state = await self._call('vrm_export_state', args)
+            state = await self._poll_readonly('vrm_export_state', args, time.monotonic() + 30)
             if state.get('model_token') != args['expected_model'] or state.get('busy'):
                 raise RuntimeError('VRM_EXPORT_STATE_INVALID')
             if fresh and state['export_screen']:
@@ -266,7 +287,7 @@ class OrdinaryTools:
             await self._call('leave_vrm_export', args)
             deadline = time.monotonic() + 30
             while True:
-                state = await self._call('vrm_export_state', args)
+                state = await self._poll_readonly('vrm_export_state', args, deadline)
                 if state.get('model_token') != args['expected_model']:
                     raise RuntimeError('MODEL_CHANGED_DURING_OPERATION')
                 if not state['export_screen']:
@@ -317,7 +338,7 @@ class OrdinaryTools:
             destination = wear_destination(self.lab, filename, '.vrm')
             staging = destination.parent / ('stage-' + uuid.uuid4().hex + '.vrm')
             args = {'expected_model': expected_model}
-            state = await self._call('vrm_export_state', args)
+            state = await self._poll_readonly('vrm_export_state', args, time.monotonic() + 30)
             if state.get('model_token') != expected_model or state.get('busy'):
                 raise RuntimeError('VRM_EXPORT_STATE_INVALID')
             entered = not state['export_screen']
@@ -349,7 +370,7 @@ class OrdinaryTools:
                                                       'title': title, 'author': author, 'model_version': model_version})
                 deadline = time.monotonic() + 900
                 while True:
-                    status = await self._call('vrm_export_status', args)
+                    status = await self._poll_readonly('vrm_export_status', args, deadline)
                     if not status['running']:
                         break
                     if time.monotonic() > deadline:

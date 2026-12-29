@@ -117,6 +117,51 @@ def test_model_version_validated_before_dispatch(tmp_path, monkeypatch, value):
     assert calls == []
 
 
+def test_vrm_export_retries_unexecuted_readonly_main_thread_timeouts(tmp_path, monkeypatch):
+    runtime, calls, _ = harness(tmp_path, monkeypatch)
+    native = runtime._call
+    budget = {'status': 1, 'vrm_export_state': 2, 'vrm_export_status': 2}
+
+    async def busy_call(op, args=None):
+        if budget.get(op, 0) > 0:
+            budget[op] -= 1
+            raise RuntimeError('MAIN_THREAD_TIMEOUT: not executed')
+        return await native(op, args)
+
+    runtime._call = busy_call
+    result = asyncio.run(runtime.export_vrm('live', 'busy.vrm'))
+    assert result['exported'] is True
+    assert not runtime.uncertain
+    assert all(v == 0 for v in budget.values())
+    assert sum(op == 'start_vrm_export' for op, _ in calls) == 1
+
+
+def test_settle_retries_unexecuted_status_timeout(monkeypatch):
+    from types import SimpleNamespace
+    from vroid_mcp import bridge
+
+    async def fast_sleep(*_args):
+        pass
+
+    monkeypatch.setattr(bridge.asyncio, 'sleep', fast_sleep)
+    monkeypatch.setattr(bridge, 'record', lambda *_args: None)
+    attempts = {'n': 0}
+
+    async def fake_call(_subject, op):
+        assert op == 'status'
+        attempts['n'] += 1
+        if attempts['n'] <= 2:
+            raise RuntimeError('MAIN_THREAD_TIMEOUT: not executed')
+        return {'model_ready': True, 'updating': False, 'frame': 10 + attempts['n'],
+                'png_decoder': {'pending': 0, 'fatal': None}}
+
+    monkeypatch.setattr(bridge, 'call', fake_call)
+    subject = SimpleNamespace(dead=False, uncertain=False)
+    settled = asyncio.run(bridge.settle(subject))
+    assert settled['model_ready'] is True
+    assert attempts['n'] >= 4 and not subject.uncertain
+
+
 @pytest.mark.parametrize('hair', [0, 100])
 def test_options_overlay_observed_and_stage_reopen_readback(tmp_path, monkeypatch, hair):
     runtime, calls, _ = harness(tmp_path, monkeypatch, opened=True)

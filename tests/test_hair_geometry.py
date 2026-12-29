@@ -145,3 +145,49 @@ def test_inspect_collisions_face_skin_and_region_filter(monkeypatch, tmp_path):
         h.inspect_collisions(tmp_path / 'sample.vrm', target='clothing')
     with pytest.raises(ValueError, match='INVALID_COLLISION_REGION'):
         h.inspect_collisions(tmp_path / 'sample.vrm', y_min_mm=10.0, y_max_mm=5.0)
+
+
+def test_divide_conquer_multi_layer_and_exposed_crossing_filter():
+    # Two front hair parts (0 & 1) cross along x=0, y=60..100, z=90 (visible from front +Z).
+    # Two rear hair parts (2 & 3) cross along x=0, y=60..100, z=30 (occluded behind a large blocker part 4 at z=60).
+    t0 = [[[-30, 60, 80], [30, 60, 100], [-30, 100, 80]], [[30, 60, 100], [30, 100, 100], [-30, 100, 80]]]
+    t1 = [[[-30, 60, 100], [30, 60, 80], [-30, 100, 100]], [[30, 60, 80], [30, 100, 80], [-30, 100, 100]]]
+    t2 = [[[-30, 60, 20], [30, 60, 40], [-30, 100, 20]], [[30, 60, 40], [30, 100, 40], [-30, 100, 20]]]
+    t3 = [[[-30, 60, 40], [30, 60, 20], [-30, 100, 40]], [[30, 60, 20], [30, 100, 20], [-30, 100, 40]]]
+    blocker = [[[-60, 40, 60], [60, 40, 60], [-60, 120, 60]], [[60, 40, 60], [60, 120, 60], [-60, 120, 60]]]
+    tris = np.array(t0 + t1 + t2 + t3 + blocker, float)
+    labels = np.array([0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+    parts = [dict(name=f'Hair00{i+1}', primitive=0, material='Hair', role='hair', hair=True) for i in range(5)]
+    geom = h.Geometry(tris, labels, parts, np.zeros(3), 70.0, 'exp')
+
+    pairs, seg = h.crossings(tris, labels)
+    pair_parts = np.sort(labels[pairs], axis=1)
+    unique_pairs = {tuple(row) for row in pair_parts.tolist()}
+    assert (0, 1) in unique_pairs and (2, 3) in unique_pairs
+
+    matched = {
+        'Hair001': {'label': 'CurtainL.01', 'error_mm': 0.1},
+        'Hair002': {'label': 'Lining.01', 'error_mm': 0.1},
+        'Hair003': {'label': 'HiddenA.01', 'error_mm': 0.1},
+        'Hair004': {'label': 'HiddenB.01', 'error_mm': 0.1},
+        'Hair005': {'label': 'Cover.01', 'error_mm': 0.1},
+    }
+    res = h.analyze_exposed_crossings(
+        geom, pair_parts, seg, matched=matched, views=['front'], size=256, min_px=1.0, intergroup_only=True)
+    exposed_labels = [tuple(row['strand_labels']) for row in res['pairs']]
+    assert ('CurtainL.01', 'Lining.01') in exposed_labels
+    assert ('HiddenA.01', 'HiddenB.01') not in exposed_labels
+
+
+def test_coverage_openings_attributed_in_inspect_collisions(monkeypatch, tmp_path):
+    geom = sample(1)
+    monkeypatch.setattr(h, 'load_geometry', lambda _path: geom)
+    tips = {'Flip.04': [-1.0, 0.0, -3.0], 'Nape.03': [4.0, 0.0, -5.0]}
+    res = h.inspect_collisions(tmp_path / 'gap.vrm', target='body_skin',
+                               include_coverage=True, focus_mm=[0.0, 4.0, 4.0], strand_tips=tips)
+    cov = res['coverage']
+    assert cov['opening_count'] >= 1 and cov['openings']
+    first = cov['openings'][0]
+    assert first['width_mm'] == 2.0
+    assert first['minus_x_strand'] == 'Flip.04'
+    assert first['plus_x_strand'] == 'Nape.03'
