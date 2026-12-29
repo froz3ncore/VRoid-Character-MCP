@@ -14,6 +14,10 @@ For a smaller tool list, append `--profile hair` (37 tools) or `--profile compac
 
 [Quick start](#quick-start) · [Existing windows](#use-an-open-window) · [Garments and poses](#garments-and-poses) · [Examples](#in-action) · [Recovery](RECOVERY.md)
 
+![Six views of a short wolf cut with side-swept bangs, one exposed ear and flipped ends at the nape](assets/showcase/plum-hair-six-views.png)
+
+**Plum · Short wolf cut.** The hairstyle uses 153 editable strands in 19 VRoid groups. These six views were rendered in Blender 5.2 with a custom MToon hair material. [Compare the native VRoid preview](assets/showcase/plum-hair-native.png) · [Hair workflow](docs/hair-flow.md)
+
 | Your starting point | What you can do |
 |---|---|
 | A new character or a `.vroid` | Edit sliders, hair and texture layers. Keep a new editable copy with `save_as` or export VRM 0.x / 1.0 with `export_vrm`. |

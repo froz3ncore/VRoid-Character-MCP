@@ -4,7 +4,7 @@
   "capture_date": "2026-10-19",
   "image_edits": false,
   "source_paths": "Relative to the development workspace, not repository download paths",
-  "scope": "Native development screenshots of separate work-in-progress candidates; excluded from the code MIT grant. See README.md.",
+  "scope": "Native captures and Blender renders from separate examples. Per-image dates supersede the original batch dates. Images are excluded from the code MIT grant. See README.md.",
   "images": [
     {
       "file": "outfit-front.png",
@@ -88,6 +88,24 @@
       "sha256": "e75e995047ce8adabaf3bca8ef29524a313566d5e175fa8157970a508f1631fa",
       "bytes": 469314,
       "caption": "Procedural Blender 5.2 verification of connected-component ear-tuck deformation"
+    },
+    {
+      "file": "plum-hair-six-views.png",
+      "source_workspace_relative": "projects/inkbob-v8/six-views.png",
+      "capture_date": "2026-12-29",
+      "kind": "blender_mtoon_render",
+      "sha256": "c0b93be257e671f856fc1b52bc32e0b7fa63ce3ac116c9926ac5cd0132653f76",
+      "bytes": 1498651,
+      "caption": "Six views of the same short layered haircut rendered in Blender 5.2 from a VRM 1.0 export with a custom MToon hair material."
+    },
+    {
+      "file": "plum-hair-native.png",
+      "source_workspace_relative": "projects/inkbob-v8/native/portrait.png",
+      "capture_date": "2026-12-29",
+      "kind": "native_capture",
+      "sha256": "8ffd42e96ebd20e141d8548741b6cf38ab32b0a903df3764dad9c8eff0d6c93e",
+      "bytes": 732200,
+      "caption": "VRoid Studio 2.16 preview after reopening the editable hairstyle, with its original VRoid hair material."
     }
   ]
 }

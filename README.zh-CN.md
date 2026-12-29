@@ -12,6 +12,10 @@ Windows x64 · 本地 stdio · 开发版 `0.5.0.dev0` · [170 个工具](tools/T
 
 [快速开始](#快速开始) · [连接已打开的窗口](#连接已打开的窗口) · [服装与动作](#服装与动作) · [效果展示](#效果展示) · [故障恢复](RECOVERY.md)
 
+![偏分短狼尾六视图，可见碎刘海、单侧露耳和后颈外翘发尾](assets/showcase/plum-hair-six-views.png)
+
+**Plum · 偏分短狼尾**　这款发型在 VRoid 中保留了 19 个发组、153 束可编辑发束。六视图由 Blender 5.2 使用定制的 MToon 头发材质渲染。[对照 VRoid 原生预览](assets/showcase/plum-hair-native.png) · [发型制作流程](docs/hair-flow.md)
+
 | 手里的文件 | 可以做什么 |
 |---|---|
 | 新角色或 `.vroid` | 调整参数、发型和贴图，用 `save_as` 另存角色，或用 `export_vrm` 直接导出 VRM 0.x／1.0 |
