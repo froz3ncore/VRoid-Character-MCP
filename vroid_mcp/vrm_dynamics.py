@@ -16,6 +16,7 @@ import numpy as np
 from .garments.analyzer import _node_local_matrix
 from .garments.extractor import classify_material_semantic
 from .garments.glb_reader import read_glb
+from .hair_clearance import crossing_stats, select_layers
 from .hair_geometry import (
     Geometry,
     _candidates_bipartite_indices,
@@ -226,6 +227,7 @@ def inspect_hair_dynamics(
     exposed_min_px: float = 3.0,
     intergroup_only: bool = False,
     include_frame_series: bool = False,
+    layer_pair: list[list[str]] | None = None,
 ) -> dict:
     """Simulate VRM 1.0 VRMC_springBone hair motion and check dynamic collisions offline."""
     keys = _validate_keyframes(motion, keyframes)
@@ -481,6 +483,12 @@ def inspect_hair_dynamics(
 
     hair_tris_idx = np.vstack(hair_tri_list)
     hair_tri_part = np.concatenate(hair_label_list)
+    if layer_pair is not None:
+        if len(layer_pair) != 2:
+            raise ValueError('Expected two lists of hair mesh names')
+        groups = select_layers(parts, *layer_pair)
+        layer_faces = [hair_tris_idx[np.isin(hair_tri_part, ids)] for ids in groups]
+        layer_hits = []
     skin_tris_idx = np.vstack(skin_tri_list)
     skin_tri_part = np.concatenate(skin_part_idx_list)
 
@@ -897,6 +905,10 @@ def inspect_hair_dynamics(
             checked_frames += 1
             skin_v = eval_in_head_mm(s_xyz, s_j, s_w, s_nz, s_snode, s_sibm)
             f_segs = check_frame_collisions(hair_v, skin_v, f)
+            if layer_pair is not None:
+                stats = crossing_stats(hair_v[layer_faces[0]], hair_v[layer_faces[1]])
+                if stats['segments']:
+                    layer_hits.append(dict(frame=f, **stats))
 
         if include_frame_series:
             pname = part_names_ordered[f_max_idx]
@@ -989,6 +1001,9 @@ def inspect_hair_dynamics(
         result['group_motion'] = group_stats
     if include_frame_series:
         result['frames'] = frame_series
+    if layer_pair is not None:
+        result['layer_crossings'] = dict(layer_pair=layer_pair, checked_frame_count=checked_frames,
+                                         hit_frame_count=len(layer_hits), hits=layer_hits)
 
     if exposed_views is not None:
         if peak_hair_v is not None and overall_peak_frame not in saved_hair_v:

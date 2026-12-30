@@ -1,7 +1,7 @@
 {
  "schema": "vroid-toolset-v1",
- "tool_count": 174,
- "toolset_hash": "sha256:0d69cccda402ab86c9db674c3eff0c02524628642f3782edae9934f5492ea172",
+ "tool_count": 175,
+ "toolset_hash": "sha256:fb91d1773675d175ce9af49db0a7272ab4f10e61fa739d58e30eb437eb944dff",
  "tools": {
   "acknowledge_attached_state": {
    "parameters": [
@@ -814,6 +814,7 @@
     "include_frame_series",
     "intergroup_only",
     "keyframes",
+    "layer_pair",
     "motion",
     "strand_tips",
     "substeps_per_frame",
@@ -1688,6 +1689,25 @@
    ],
    "required": [
     "expected_wear"
+   ]
+  },
+  "separate_vrm_hair_layers": {
+   "parameters": [
+    "clearance_mm",
+    "direction",
+    "filename",
+    "inner",
+    "inner_share",
+    "max_move_mm",
+    "outer",
+    "output",
+    "spread_mm"
+   ],
+   "required": [
+    "direction",
+    "filename",
+    "inner",
+    "outer"
    ]
   },
   "set_body_params": {

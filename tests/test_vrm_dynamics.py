@@ -26,6 +26,7 @@ def _make_synthetic_vrm(
     drag: float = 0.2,
     collider_radius: float = 0.0,
     include_springs: bool = True,
+    second_layer: bool = False,
 ) -> Path:
     """Build a minimal valid skinned VRM 1.0 GLB with neck->head->hair_root->hair_tip."""
     # Nodes:
@@ -99,6 +100,12 @@ def _make_synthetic_vrm(
     ibm_h_a = add_buf(ibm_hair, 5126, 'MAT4')
     ibm_f_a = add_buf(ibm_face, 5126, 'MAT4')
 
+    if second_layer:
+        # A second strand slants through the middle of the first. Share the
+        # indices and skinning attributes to check copy-on-write behavior.
+        tilted = h_pos.copy()
+        tilted[:, 2] += [-.005, .005, -.005, .005]
+        tilted_a = add_buf(tilted, 5126, 'VEC3')
     bin_blob = b''.join(bin_chunks)
     nodes = [
         {'name': 'Root', 'children': [1, 7, 8]},
@@ -169,6 +176,12 @@ def _make_synthetic_vrm(
         'accessors': accessors,
         'extensions': extensions,
     }
+    if second_layer:
+        nodes[0]['children'].append(len(nodes))
+        nodes.append({'name': 'Hair002', 'mesh': 2, 'skin': 0})
+        doc['meshes'].append({'name': 'Hair002', 'primitives': [
+            {'indices': h_idx_a, 'material': 0, 'attributes': {
+                'POSITION': tilted_a, 'JOINTS_0': h_j_a, 'WEIGHTS_0': h_w_a}}]})
     j_bytes = json.dumps(doc).encode('utf-8')
     j_bytes += b' ' * ((4 - len(j_bytes) % 4) % 4)
     chunks = struct.pack('<I4s', len(j_bytes), b'JSON') + j_bytes + struct.pack('<I4s', len(bin_blob), b'BIN\x00') + bin_blob
@@ -237,3 +250,67 @@ def test_dynamics_validation_and_offline_tool(tmp_path):
     out = json.loads(payload[0].text)
     assert out['schema'] == 'vroid-hair-dynamics-v1'
     assert out['segments'] == 0 and out['peak_mm'] > 0.0
+
+
+def test_separate_layers_mcp_preview_save_and_dynamic_recheck(tmp_path):
+    from vroid_mcp.hair_geometry import load_geometry
+    from vroid_mcp.hair_clearance import separate_layers
+
+    saves = tmp_path / 'saves'
+    saves.mkdir()
+    source = _make_synthetic_vrm(saves / 'two.vrm', second_layer=True)
+    original = source.read_bytes()
+    server = create_server(tmp_path, 'F00', profile='hair')
+    layers = [['Hair001'], ['Hair002']]
+
+    def call(tool, **kw):
+        res = asyncio.run(server.call_tool(tool, kw))
+        payload = res[0] if isinstance(res, tuple) else res
+        return json.loads(payload[0].text)
+
+    args = dict(filename=source.name, outer=layers[0], inner=layers[1],
+                direction=[0., 0., 2.], inner_share=.5)
+    tool = 'separate_vrm_hair_layers'
+    preview = call(tool, **args)
+    assert preview['before']['layers']['segments'] > 0
+    assert preview['after']['layers']['segments'] == 0
+    assert not preview['written'] and list(saves.iterdir()) == [source]
+    limited = call(tool, **args, max_move_mm=1., output='blocked.vrm')
+    assert 'insufficient_clearance' in limited['blockers']
+    assert not limited['written'] and not (saves/'blocked.vrm').exists()
+    result = call(tool, **args, output='fixed.vrm')
+    assert result['written'] and result['after'] == preview['after']
+    fixed = saves/'fixed.vrm'
+    g = load_geometry(fixed)
+    assert result['sha256'] == g.digest
+    assert source.read_bytes() == original
+    for i, part in enumerate(g.parts):
+        z = g.triangles[g.labels == i, :, 2]
+        if part['name'] == 'Hair001':
+            assert z.min() == pytest.approx(93.5, abs=.001)
+        if part['name'] == 'Hair002':
+            assert z.max() == pytest.approx(91.5, abs=.001)
+    with pytest.raises(FileExistsError):
+        separate_layers(source, *layers, [0, 0, 1], output=fixed)
+    motion = dict(motion='custom', keyframes=[[0., 0., 0., 0.], [.2, 0., 0., 0.]], layer_pair=layers)
+    before = call('inspect_vrm_hair_dynamics', filename=source.name, **motion)
+    after = call('inspect_vrm_hair_dynamics', filename=fixed.name, **motion)
+    assert before['layer_crossings']['hit_frame_count'] == 6
+    assert after['layer_crossings']['hit_frame_count'] == 0
+    assert after['layer_crossings']['checked_frame_count'] == 6
+
+
+def test_clearance_edge_contacts_and_validation():
+    from vroid_mcp.hair_clearance import _contacts, select_layers, separate_layers
+
+    # Crossing strips with no corner inside the opposite triangle.
+    a = np.array([[[-8., -1., 0.], [8., -1., 0.], [6., 1., 0.]]])
+    b = np.array([[[-1., -8., 2.], [-1., 8., 2.], [1., 6., 2.]]])
+    hits = list(_contacts(a, b, np.array([0., 0., 1.]), 1.))
+    assert len(hits) == 1 and np.allclose(hits[0][1], 3.)
+    with pytest.raises(ValueError, match='disjoint'):
+        select_layers([], ['a'], ['a'])
+    with pytest.raises(ValueError, match='ambiguous'):
+        select_layers([dict(role='hair', name='a')]*2, ['a'], ['b'])
+    with pytest.raises(ValueError, match='direction'):
+        separate_layers(None, ['a'], ['b'], [0, 0, 0])

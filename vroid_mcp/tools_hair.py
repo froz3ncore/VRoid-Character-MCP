@@ -11,10 +11,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from . import hair_geometry, vrm_dynamics
+from . import hair_clearance, hair_geometry, vrm_dynamics
 from .tool_models import HairColorChange
 from .hair_flow import FlowShape
-from .wear_paths import wear_input
+from .wear_paths import physical_directory, wear_destination, wear_input
 
 CATEGORIES = ('HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege')
 ASSEMBLIES = Literal['VRoid.Studio', 'VRoidCore', 'VRoid.UI', 'UnityEngine.CoreModule', 'VRM10']
@@ -22,6 +22,7 @@ FiniteFloat = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 HairPathCategory = Literal['HairFront', 'HairBack', 'AllHair', 'HairTied', 'HairSideburns', 'HairAhoge', 'HairHanege']
 HairPathPoint = Annotated[list[FiniteFloat], Field(min_length=3, max_length=3)]
+HairLayer = Annotated[list[str], Field(min_length=1, max_length=64)]
 
 
 class HairPointEdit(BaseModel):
@@ -327,8 +328,43 @@ def register(ready_tool, runtime, lab, read, edit):
                                             {'assembly': assembly, 'substring': substring})
 
 
-def register_offline(offline_tool, lab, read):
-    """Publish offline hair geometry inspection tools that do not start Studio."""
+def register_offline(offline_tool, lab, read, edit):
+    """Publish offline hair geometry tools that do not start Studio."""
+
+    @offline_tool(annotations=edit)
+    async def separate_vrm_hair_layers(
+        filename: str,
+        outer: HairLayer,
+        inner: HairLayer,
+        direction: HairPathPoint,
+        clearance_mm: FiniteFloat = Field(default=2., ge=.05, le=20),
+        max_move_mm: FiniteFloat = Field(default=15., gt=0, le=50),
+        spread_mm: FiniteFloat = Field(default=16., ge=1, le=100),
+        inner_share: FiniteFloat = Field(default=0., ge=0, le=1),
+        output: str | None = None,
+    ) -> dict:
+        """Separate two layers of unmerged VRM 1.0 hair in lab saves/ offline.
+
+        Supply disjoint exported hair mesh names (64 total) and one outward
+        direction in rest coordinates, e.g. [0,0,-1] for the back. Choose a
+        local stack, as every projected overlap is ordered, including roots.
+        inner_share moves the inner layer inward by that fraction of the
+        correction. spread_mm smooths nearby vertices. Preview by omitting
+        output. A new .vrm is written only if selected layers clear each other
+        and have no strict skin crossings at rest. Check neighbor statistics
+        and inspect_vrm_hair_dynamics with layer_pair before adopting.
+        Leaves the source, native model, weights and spring settings intact.
+        """
+        def run():
+            with physical_directory(lab / 'saves'):
+                source = wear_input(lab, filename, ('.vrm',))
+                target = wear_destination(lab, output, '.vrm') if output is not None else None
+                return hair_clearance.separate_layers(
+                    source, outer, inner, direction, clearance_mm=clearance_mm,
+                    max_move_mm=max_move_mm, spread_mm=spread_mm,
+                    inner_share=inner_share, output=target)
+
+        return await asyncio.to_thread(run)
 
     @offline_tool(annotations=read)
     async def inspect_vrm_hair_collisions(
@@ -418,6 +454,7 @@ def register_offline(offline_tool, lab, read):
         exposed_min_px: FiniteFloat = Field(default=3.0, gt=0, le=500.0),
         intergroup_only: StrictBool = False,
         include_frame_series: StrictBool = False,
+        layer_pair: Annotated[list[HairLayer], Field(min_length=2, max_length=2)] | None = None,
     ) -> dict:
         """Simulate VRM 1.0 VRMC_springBone hair physics and check dynamic collisions offline without Blender.
 
@@ -431,7 +468,9 @@ def register_offline(offline_tool, lab, read):
         check_stride for rapid previews). Pass strand_tips from get_hair_group_points
         to attribute hits and motion directly to native strand labels. Set
         exposed_views to also inspect surface-exposed hair-to-hair crossings at rest,
-        peak displacement, end, and optional exposed_frames. Does not start Studio;
+        peak displacement, end, and optional exposed_frames. Pass layer_pair as
+        two disjoint lists of exported hair mesh names to check strict crossings
+        between those layers on every checked frame. Does not start Studio;
         excludes expressions, garment collars, coplanar overlap, and tangency.
         """
         path = wear_input(lab, filename, ('.vrm',))
@@ -453,4 +492,5 @@ def register_offline(offline_tool, lab, read):
             exposed_min_px=exposed_min_px,
             intergroup_only=intergroup_only,
             include_frame_series=include_frame_series,
+            layer_pair=layer_pair,
         )

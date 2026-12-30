@@ -1,10 +1,10 @@
 {
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
- "file_count": 558,
- "total_bytes": 4349463,
- "tool_count": 174,
- "toolset_hash": "sha256:0d69cccda402ab86c9db674c3eff0c02524628642f3782edae9934f5492ea172",
+ "file_count": 559,
+ "total_bytes": 4370586,
+ "tool_count": 175,
+ "toolset_hash": "sha256:fb91d1773675d175ce9af49db0a7272ab4f10e61fa739d58e30eb437eb944dff",
  "files": [
   {
    "path": ".github/workflows/checks.yml",
@@ -303,8 +303,8 @@
   },
   {
    "path": "docs/hair-flow.md",
-   "bytes": 8294,
-   "sha256": "75e874af2b7091ed84a30d4a65e90f30eb5ec8b664e466a00113b15c60d3e532"
+   "bytes": 10404,
+   "sha256": "1c8b4916b492735df23380251383d18080296cc9d29aaa5cc1cfcc80e7a204a1"
   },
   {
    "path": "docs/native-evidence/2026-11-07-editor-catalog-session.md",
@@ -1663,8 +1663,8 @@
   },
   {
    "path": "tests/test_hair_flow.py",
-   "bytes": 6131,
-   "sha256": "749d3250512390d29cf7c1594f15f00d3bfe854ad92d4e365df572d98bf1aa66"
+   "bytes": 6159,
+   "sha256": "e2890aa7f25ce24392f47fea64cd4da5d66204b1da033e962fae613cf0a964b7"
   },
   {
    "path": "tests/test_hair_geometry.py",
@@ -1858,8 +1858,8 @@
   },
   {
    "path": "tests/test_vrm_dynamics.py",
-   "bytes": 10708,
-   "sha256": "c4ab01e5dde7b19eaa5421151eb7cdb2a460f885fc81ad2d335980ff20a4ce56"
+   "bytes": 14472,
+   "sha256": "fcc7adbf054d015b7840bba95a71186a76b7a63c2241d93c99aa228afe072678"
   },
   {
    "path": "tests/test_vrm_export.py",
@@ -2053,8 +2053,8 @@
   },
   {
    "path": "tools/gen_tool_docs.py",
-   "bytes": 12070,
-   "sha256": "103c9ecb36ea8621ff48c991a1bd856ee4977327ff78e717584f9d72fc210268"
+   "bytes": 12098,
+   "sha256": "f353f7a66161a23fdb25cf70e9e53d86e4791945920ee321ed3ba59ef3ea4447"
   },
   {
    "path": "tools/hair_report.py",
@@ -2507,6 +2507,11 @@
    "sha256": "2030a178066f0f5be5d9c243ed7b4eb3e3f863826fdc5c07aea62cdd7eaf2a28"
   },
   {
+   "path": "vroid_mcp/hair_clearance.py",
+   "bytes": 12098,
+   "sha256": "552733e51fe2dcd9f84fba2541f3fc4121f54d368799c1f5a6cf9fd7863e7666"
+  },
+  {
    "path": "vroid_mcp/hair_flow.py",
    "bytes": 7129,
    "sha256": "60345a108284d06a0d294c1d253ec0e3b394392730ebecc71208b2ff85188479"
@@ -2628,8 +2633,8 @@
   },
   {
    "path": "vroid_mcp/server.py",
-   "bytes": 28112,
-   "sha256": "2612a6de2c9270b3f95cd925e41534c5251a8081eea113d1f809b45ff12eaf38"
+   "bytes": 28143,
+   "sha256": "e76462ea427b17ec457e83e9af33a736f0f8264a39ec1efef9a927e568747004"
   },
   {
    "path": "vroid_mcp/silhouette.py",
@@ -2718,8 +2723,8 @@
   },
   {
    "path": "vroid_mcp/tools_hair.py",
-   "bytes": 25978,
-   "sha256": "f5b87099cd4e66bf8216f7f9f57bb96d3ad1a01158c26f74855cc5654789f868"
+   "bytes": 28195,
+   "sha256": "e93c3628980c309d4cfaa8c9047f147c0949fa1f3a04c85122ac1523ad053289"
   },
   {
    "path": "vroid_mcp/tools_help.py",
@@ -2753,8 +2758,8 @@
   },
   {
    "path": "vroid_mcp/vrm_dynamics.py",
-   "bytes": 44859,
-   "sha256": "4e08250bf415fddda03e6a59a680025a426ca975ca9f753e91556bb40d2b7cc8"
+   "bytes": 45706,
+   "sha256": "1a8b733b2611574b05d2788a68b921d2cd779553d2d1c09f6bc34c5b4325e299"
   },
   {
    "path": "vroid_mcp/vrm_export.py",
