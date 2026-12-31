@@ -119,7 +119,7 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 
 ## 外部制衣与 MToon 避坑原则
 
-在 Blender 中原创制作或精修二次元服装并准备导出为 VRM／XWear 时，以下六条经验可减少常见返工：
+在 Blender 中原创制作或精修二次元服装并准备导出为 VRM／XWear 时，可按版型、软硬面料和目标引擎选择以下工艺。
 
 1. **带袖上装优先原生 90° T-Pose 建模，避免垂臂逆蒙皮**：从垂臂姿态逆蒙皮回算 T-Pose 时，肩腋权重混合处（`w ≈ 0.5`）的 LBS 混合矩阵行列式会明显收缩（典型可降至约 `0.79`），求逆会把腋下局部放大约 `1.27×`，容易在 T-Pose 鼓出双侧囊袋。应沿原生 T-Pose 水平臂骨塑形与赋权，前向蒙皮到站姿烘焙接触 AO，再回到纯净 T-Pose 导出。
 2. **优先纯净 Sub-D 精雕与刻意大褶，慎用原始布料模拟**：原始 Cloth Sim 产生的细碎褶纹和棱脊在 MToon 赛璐璐色阶和描边下容易被放大成锯齿暗斑与杂乱线条；更适合用规整四边面、轻量细分，仅在受力与堆积位置塑造宽大连贯的褶皱。
@@ -127,8 +127,12 @@ VRoid 底模 → 导出参考 VRM → VRM 插件导入身体与骨架
 4. **镜像共享 UV 部件只做单侧 AO 烘焙**：左右对称且共用同一 UV 区域的耳饰或鞋袜，双侧同时烘焙 Cycles AO 会互相覆盖污染；烘焙时仅渲染单侧网格（仍保留身体和外衣作遮挡体），另一侧复用同一贴图。
 5. **MToon 1.0 净偏移控制与低频纹理防摩尔纹**：净偏移遵循 `effective_shift = shadingShiftFactor + shift_tex * scale`；可将亮面净偏移控在接近 `0.0`、折谷压至约 `-0.22` 以防发白或死黑。高分辨率底图与法线避免叠加 1 px 高频噪点，改用低频织物纹理以防远景摩尔纹。
 6. **按目标管线选择描边模式（可导出双版）**：若目标引擎已启用全局后处理描边（如深度/法线边缘检测），正式版建议设为 `outlineWidthMode="none"` 以免重影；无全局描边的独立预览或展示版再启用 `worldCoordinates` 细描边（衣物常见约 `0.65–1.05 mm`，微距小件约 `0.38 mm`）。
+7. **按面料调节 MToon `shadingToonyFactor`**：软针织、羊绒、薄纱可从 `0.42–0.56` 试起，让灰阶过渡更宽。硬挺呢料、皮革和金属可从 `0.62–0.81` 试起，再在目标光照下检查亮面和褶谷。
+8. **双面薄布用同一个低频二维位移场**：在围巾的 `(theta, y)` 或同一裁片参数空间求平滑位移，再同步移动内外层对应顶点。让位区域用 C² 衰减过渡，肩顶以竖向抬升为主。逐面独立最近点推离容易挤掉厚度并在肩侧形成尖角。
+9. **短裙使用混合腿随动，叠穿分离碰撞组**：前后中线随 Hips，左右象限随对应大腿，邻近链之间连续传权。内裙和外衫可用同轴、不同半径的碰撞组，单独调节各链 `hitRadius`。在大步、转身和落地帧检查碰撞。
+10. **高跟鞋先摆真骨骼，再做空心鞋壳和回封**：用 Foot 跖屈与 ToeBase 反翘塑造鞋腔，按真实四权重逆 LBS 回到 bind pose，核对前向重构。Catmull–Clark 前对侧壁和封闭鞋头做 C² 包络校核，锁定开放鞋口。遮罩只在已核实位于封闭鞋腔内且允许隐藏的脚部或袜面上使用。
 
-离线拆件后的单表面 VRM 1.0 回封可参考 [`vroid_mcp/garments/vrm_packer.py`](vroid_mcp/garments/vrm_packer.py)（见 [VRM 服装分析与批量导出](docs/garments.md)）。跨体型归一化权重模板见 [`pipeline/blender-addons/vroid_xwear_direct/weight_templates.py`](pipeline/blender-addons/vroid_xwear_direct/weight_templates.py)（支持上装原生 T-Pose、躯干配饰零臂骨与 `det(M)` 逆蒙皮守卫、颈胸配饰、头部刚性配饰、裙装及分区传权，不增加 MCP 工具）。
+跨体型权重与弹簧模板分别见 [`weight_templates.py`](pipeline/blender-addons/vroid_xwear_direct/weight_templates.py) 和 [`spring_templates.py`](pipeline/blender-addons/vroid_xwear_direct/spring_templates.py)。VRM 1.0 回封、JCM 矫正形态键和鞋型包络的调用见 [VRM 服装工作流](docs/garments.md)。这些是可显式调用的制衣后端，安装 Direct XWear 后仍需配置骨架和服装区域。
 
 ## 常见问题
 

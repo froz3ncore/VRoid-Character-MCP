@@ -16,6 +16,7 @@ from vroid_mcp.garments.glb_reader import read_glb
 from vroid_mcp.garments.vrm_packer import (
     audit_packed_vrm,
     compute_welded_smooth_normals,
+    pack_multi_prim_vrm,
     pack_single_prim_vrm,
 )
 from vroid_mcp.vrm_export import validate_vrm
@@ -28,7 +29,8 @@ def _write_png(path: Path, color: tuple[int, int, int, int]) -> Path:
     return path
 
 
-def _make_template_vrm(path: Path, *, ibm_first: bool = True, multi_mesh: bool = False) -> Path:
+def _make_template_vrm(path: Path, *, ibm_first: bool = True, multi_mesh: bool = False,
+                       rotated_spine: bool = False) -> Path:
     views: list[dict] = []
     accessors: list[dict] = []
     blob = bytearray()
@@ -49,6 +51,9 @@ def _make_template_vrm(path: Path, *, ibm_first: bool = True, multi_mesh: bool =
         return len(accessors) - 1
 
     ibm = np.stack([np.eye(4, dtype="<f4"), np.eye(4, dtype="<f4")], axis=0)
+    if rotated_spine:
+        spine_world = np.array([[0, -1, 0, 2], [1, 0, 0, 3], [0, 0, 1, 4], [0, 0, 0, 1]])
+        ibm[1] = np.linalg.inv(spine_world).T
     pos = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype="<f4")
     uv = np.array([[0, 0], [1, 0], [0, 1]], dtype="<f4")
     jnt = np.array([[0, 0, 0, 0]] * 3, dtype="<u2")
@@ -75,6 +80,8 @@ def _make_template_vrm(path: Path, *, ibm_first: bool = True, multi_mesh: bool =
         {"name": "Spine"},
         {"name": "Body", "mesh": 0, "skin": 0},
     ]
+    if rotated_spine:
+        nodes[1].update(rotation=[0, 0, 2**-0.5, 2**-0.5], translation=[2, 3, 4])
     meshes = [{
         "name": "Body",
         "primitives": [{
@@ -274,3 +281,99 @@ def test_pack_single_prim_vrm_rejects_overwrite_and_invalid_inputs(tmp_path):
     bad_weight = dict(mesh, weights=np.zeros((4, 4), dtype=np.float32))
     with pytest.raises(ValueError, match="weight"):
         pack_single_prim_vrm(template, bad_weight, base_png, tmp_path / "bad_weight.vrm")
+
+
+def test_multi_surface_morph_skin_and_spring_roundtrip(tmp_path):
+    template = _make_template_vrm(tmp_path / "template.vrm")
+    texture = _write_png(tmp_path / "base.png", (80, 100, 140, 120))
+    opaque = _sample_mesh()
+    opaque["joints"][:, 1] = 2
+    lace = _sample_mesh()
+    lace["joints"][:, 1] = 3
+    lift = np.array([[0, 0, 0.01]] * len(opaque["pos_bind"]), dtype=np.float32)
+    flip = -lift
+    path = tmp_path / "layered.vrm"
+    result = pack_multi_prim_vrm(
+        template,
+        [
+            {"mesh_data": opaque, "base_png": texture, "material_name": "Tops_00_CLOTH",
+             "morph_targets": {"Lift": lift}, "shading_toony": 0.49},
+            {"mesh_data": lace, "base_png": texture, "material_name": "Tops_01_LACE",
+             "morph_targets": {"Flip": flip}, "alpha_mode": "MASK", "alpha_cutoff": 0.26},
+            {"mesh_data": lace, "base_png": texture, "material_name": "Tops_02_VEIL",
+             "alpha_mode": "BLEND", "shift_png": texture, "nrm_png": texture},
+        ],
+        path,
+        extra_bones=[
+            {"name": "Tip", "parent": "Hem", "global_origin": (0.1, 0.8, 0.4)},
+            {"name": "Hem", "parent": "Spine", "global_origin": (0, 1, 0.3)},
+        ],
+        spring_chains=[{"name": "Hem swing", "joints": [{"bone": "Hem", "hitRadius": 0.01}, {"bone": "Tip"}]}],
+    )
+    packed = read_glb(path)
+    doc = packed.gltf
+    mesh = doc["meshes"][0]
+    skin = doc["skins"][0]
+    assert result["vertex_count"] == 12 and result["bone_count"] == 4
+    assert result["validation"]["materials"] == 3 and result["validation"]["springs"] == 1
+    assert mesh["extras"]["targetNames"] == ["Lift", "Flip"]
+    assert mesh["weights"] == [0.0, 0.0]
+    assert [doc["nodes"][i]["name"] for i in skin["joints"]] == ["Hips", "Spine", "Tip", "Hem"]
+    hem, tip = doc["nodes"][4], doc["nodes"][3]
+    assert hem["children"] == [3] and doc["nodes"][1]["children"] == [4]
+    assert tip["translation"] == pytest.approx([0.1, -0.2, 0.1])
+    assert hem["translation"] == pytest.approx([0, 1, 0.3])
+    bind = packed.read_accessor(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    assert np.array_equal(bind[:2], np.repeat(np.eye(4)[None], 2, axis=0))
+    assert np.allclose(bind[2:, :3, 3], [[-0.1, -0.8, -0.4], [0, -1, -0.3]])
+    expected = [(lift, np.zeros_like(lift)), (np.zeros_like(flip), flip), (lift * 0, flip * 0)]
+    for primitive, pair in zip(mesh["primitives"], expected):
+        for target, delta in zip(primitive["targets"], pair):
+            accessor = target["POSITION"]
+            assert np.array_equal(packed.read_accessor(accessor), delta)
+            assert np.allclose(doc["accessors"][accessor]["min"], delta.min(axis=0))
+            assert np.allclose(doc["accessors"][accessor]["max"], delta.max(axis=0))
+    materials = doc["materials"]
+    assert [material["alphaMode"] for material in materials] == ["OPAQUE", "MASK", "BLEND"]
+    assert materials[1]["alphaCutoff"] == 0.26
+    veil = materials[2]["extensions"]["VRMC_materials_mtoon"]
+    assert veil["shadeMultiplyTexture"]["index"] == 2
+    assert veil["shadingShiftTexture"]["index"] == 3
+    assert materials[2]["normalTexture"]["index"] == 4
+    mapping = {"by_material": {"Tops_01_LACE": "tops", "Tops_02_VEIL": "tops"}}
+    audit = audit_packed_vrm(path, base_vrm=template, slot="tops", mapping=mapping)
+    assert audit["ok"], audit["diagnostics"]
+
+
+def test_single_surface_rejects_invalid_new_payload_without_publishing(tmp_path):
+    template = _make_template_vrm(tmp_path / "template.vrm")
+    texture = _write_png(tmp_path / "base.png", (1, 2, 3, 4))
+    mesh = _sample_mesh()
+    out = tmp_path / "packed.vrm"
+    with pytest.raises(ValueError, match="Cycle"):
+        pack_single_prim_vrm(
+            template, mesh, texture, out,
+            extra_bones=[{"name": "Loop", "parent": "Loop", "global_origin": [0, 0, 0]}],
+        )
+    with pytest.raises(ValueError, match="position deltas"):
+        pack_single_prim_vrm(template, mesh, texture, out, morph_targets={"Bad": np.zeros((1, 3))})
+    with pytest.raises(ValueError, match="alpha_mode"):
+        pack_single_prim_vrm(template, mesh, texture, out, alpha_mode="TRANSLUCENT")
+    assert not out.exists()
+
+
+def test_new_joint_preserves_bind_transform_under_rotated_parent(tmp_path):
+    template = _make_template_vrm(tmp_path / "rotated.vrm", rotated_spine=True)
+    texture = _write_png(tmp_path / "base.png", (1, 2, 3, 4))
+    mesh = _sample_mesh()
+    mesh["joints"][:, 1] = 2
+    path = tmp_path / "aux.vrm"
+    pack_single_prim_vrm(template, mesh, texture, path,
+                         extra_bones=[{"name": "Sleeve", "parent": "Spine", "global_origin": [3, 3, 5]}])
+    packed = read_glb(path)
+    skin = packed.gltf["skins"][0]
+    local = packed.gltf["nodes"][skin["joints"][2]]["translation"]
+    assert local == pytest.approx([0, -1, 1])
+    world = np.array([[0, -1, 0, 3], [1, 0, 0, 3], [0, 0, 1, 5], [0, 0, 0, 1]])
+    inverse_bind = packed.read_accessor(skin["inverseBindMatrices"])[2].reshape(4, 4).T
+    assert np.allclose(world @ inverse_bind, np.eye(4))

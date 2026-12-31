@@ -1,4 +1,4 @@
-"""Pack a single skinned surface onto an existing VRM 1.0 template skeleton.
+"""Pack skinned MToon surfaces onto an existing VRM 1.0 template skeleton.
 
 Reuses the template's node hierarchy and skin inverseBindMatrices so the packed
 garment stays aligned with the reference rig without rest-pose drift. Writes a
@@ -8,9 +8,10 @@ self-contained MToon 1.0 + KHR_materials_unlit VRM 1.0 file and verifies it via
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
-import hashlib
+from functools import cache
 import json
 import math
 import os
@@ -22,7 +23,7 @@ import uuid
 import numpy as np
 
 from ..vrm_export import validate_vrm
-from .analyzer import analyze_skeleton_diff
+from .analyzer import _node_local_matrix, analyze_skeleton_diff
 from .extractor import extract_vrm_report
 from .glb_reader import read_glb
 
@@ -107,6 +108,26 @@ def _chunk(tag: bytes, payload: bytes, pad_byte: bytes) -> bytes:
     return struct.pack("<I4s", len(payload), tag) + payload
 
 
+def _write_vrm(doc: Mapping[str, Any], data: bytes | bytearray, out_path: Path) -> dict[str, Any]:
+    if out_path.suffix.lower() != ".vrm":
+        raise ValueError("Expected a .vrm output path")
+    raw = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    body = _chunk(b"JSON", raw, b" ") + _chunk(b"BIN\x00", bytes(data), b"\x00")
+    payload = struct.pack("<4sII", b"glTF", 2, len(body) + 12) + body
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(f"{out_path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp_path.write_bytes(payload)
+        validation = validate_vrm(tmp_path, vrm_version=1)
+        if os.name == "nt":
+            os.rename(tmp_path, out_path)
+        else:
+            os.link(tmp_path, out_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    return validation
+
+
 def _select_target_node(src: dict[str, Any], target_mesh_name: str | None) -> int:
     nodes = src.get("nodes", [])
     meshes = src.get("meshes", [])
@@ -176,8 +197,8 @@ def _validate_mesh_arrays(
     if float(weights.min()) < 0.0:
         raise ValueError("weights must be non-negative")
     row_sums = weights.sum(axis=1, keepdims=True)
-    if float(row_sums.min()) <= 1e-8:
-        raise ValueError("Every vertex must have positive bone weight sum")
+    if not np.isfinite(row_sums).all() or float(row_sums.min()) <= 1e-8:
+        raise ValueError("Every vertex must have positive finite bone weight sum")
     weights_norm = (weights / row_sums).astype("<f4")
 
     return (
@@ -188,6 +209,217 @@ def _validate_mesh_arrays(
         weights_norm,
         faces,
     )
+
+
+def _append_bones(nodes, skin, ibm, extra_bones) -> np.ndarray:
+    names = [node.get("name") for node in nodes]
+    counts = Counter(names)
+    joints = skin["joints"]
+    if len(joints) + len(extra_bones) > 65536:
+        raise ValueError("Skin bone count exceeds uint16 JOINTS_0 range")
+    slot_by_name = {names[node]: slot for slot, node in enumerate(joints) if counts[names[node]] == 1}
+    extras = {}
+    for slot, bone in enumerate(extra_bones, start=len(joints)):
+        name = bone["name"]
+        if not isinstance(name, str) or not name.strip() or name in counts or name in extras:
+            raise ValueError(f"Extra bone name is empty or already used: {name!r}")
+        extras[name] = (slot, bone)
+
+    parents = {child: parent for parent, node in enumerate(nodes) for child in node.get("children", [])}
+    visiting_nodes: set[int] = set()
+
+    @cache
+    def world(node_index):
+        if node_index in visiting_nodes:
+            raise ValueError("Cycle in template node hierarchy")
+        local = _node_local_matrix(nodes[node_index])
+        if node_index not in parents:
+            return local
+        visiting_nodes.add(node_index)
+        matrix = world(parents[node_index]) @ local
+        visiting_nodes.remove(node_index)
+        return matrix
+
+    count = len(joints) + len(extras)
+    bind = np.tile(np.eye(4), (count, 1, 1))
+    if ibm is not None:
+        bind[:len(joints)] = ibm.reshape(-1, 4, 4).transpose(0, 2, 1)
+    base_node_count = len(nodes)
+    extra_start = len(joints)
+    nodes.extend({"name": name} for name in extras)
+
+    def resolve(name, visiting):
+        if name in slot_by_name:
+            slot = slot_by_name[name]
+            if slot < extra_start:
+                node = joints[slot]
+                return slot, node, world(node)
+            node = base_node_count + slot - extra_start
+            return slot, node, extra_world[name]
+        if name in visiting:
+            raise ValueError(f"Cycle in extra bone hierarchy at {name!r}")
+        if name not in extras:
+            raise ValueError(f"Unknown or ambiguous parent joint: {name!r}")
+        slot, bone = extras[name]
+        parent_slot, parent_node, parent_world = resolve(bone["parent"], visiting | {name})
+        origin = np.asarray(bone["global_origin"], dtype=np.float64)
+        if origin.shape != (3,) or not np.isfinite(origin).all():
+            raise ValueError(f"Extra bone {name!r} requires a finite world-space origin")
+        try:
+            offset = np.linalg.solve(parent_world[:3, :3], origin - parent_world[:3, 3])
+        except np.linalg.LinAlgError as exc:
+            raise ValueError(f"Singular parent transform for extra bone {name!r}") from exc
+        if not np.isfinite(offset).all():
+            raise ValueError(f"Invalid parent transform for extra bone {name!r}")
+        node = base_node_count + slot - extra_start
+        nodes[node]["translation"] = offset.tolist()
+        nodes[parent_node].setdefault("children", []).append(node)
+        extra_world[name] = parent_world.copy()
+        extra_world[name][:3, 3] = origin
+        # Inherit the parent's bind basis. Inverse translation precedes its existing IBM.
+        inverse_local = np.eye(4)
+        inverse_local[:3, 3] = -offset
+        bind[slot] = inverse_local @ bind[parent_slot]
+        slot_by_name[name] = slot
+        return slot, node, extra_world[name]
+
+    extra_world: dict[str, np.ndarray] = {}
+    for name in extras:
+        resolve(name, frozenset())
+    joints.extend(range(base_node_count, len(nodes)))
+    packed = bind.transpose(0, 2, 1).reshape(count, 16).astype("<f4")
+    if not np.isfinite(packed).all():
+        raise ValueError("Extended skin has non-finite inverse bind matrices")
+    return packed
+
+
+def _morph_names(surfaces) -> list[str]:
+    names: dict[str, None] = {}
+    for surface in surfaces:
+        targets = surface.get("morph_targets", {})
+        if not isinstance(targets, Mapping):
+            raise ValueError("morph_targets must map names to position deltas")
+        for name in targets:
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Morph target names must be non-empty strings")
+            names[name] = None
+    return list(names)
+
+
+def _surface_material(surface, add_texture) -> dict[str, Any]:
+    def factor(name, default, low, high):
+        return _validate_scalar(surface.get(name, default), name, min_value=low, max_value=high)
+
+    alpha = surface.get("alpha_mode", "OPAQUE")
+    if alpha not in ("OPAQUE", "MASK", "BLEND"):
+        raise ValueError("alpha_mode must be OPAQUE, MASK, or BLEND")
+    base = add_texture(surface["base_png"], "base")
+    no_outline = surface.get("disable_outline", False)
+    outline_width = factor("outline_width", 0.00075, 0.0, 0.1)
+    shift_scale = factor("shading_shift_scale", 0.30, 0.0, 2.0)
+    normal_scale = factor("normal_scale", 0.75, 0.0, 4.0)
+    mtoon = {
+        "specVersion": "1.0",
+        "shadeColorFactor": _validate_rgb(surface.get("shade_color", (0.60, 0.63, 0.72)), "shade_color"),
+        "shadeMultiplyTexture": {"index": base},
+        "shadingShiftFactor": factor("shading_shift", -0.24, -1.0, 1.0),
+        "shadingToonyFactor": factor("shading_toony", 0.78, 0.0, 1.0),
+        "giEqualizationFactor": factor("gi_eq", 0.56, 0.0, 1.0),
+        "outlineWidthMode": "none" if no_outline else "worldCoordinates",
+        "outlineWidthFactor": 0.0 if no_outline else outline_width,
+        "outlineColorFactor": _validate_rgb(surface.get("outline_color", (0.055, 0.052, 0.064)), "outline_color"),
+    }
+    if surface.get("shift_png") is not None:
+        mtoon["shadingShiftTexture"] = {"index": add_texture(surface["shift_png"], "shift"), "scale": shift_scale}
+    material = {
+        "name": surface.get("material_name", "Tops_00_CLOTH"),
+        "doubleSided": bool(surface.get("double_sided", True)),
+        "alphaMode": alpha,
+        "pbrMetallicRoughness": {
+            "baseColorTexture": {"index": base}, "metallicFactor": 0.0, "roughnessFactor": 1.0,
+        },
+        "extensions": {_UNLIT_EXT: {}, _MTOON_EXT: mtoon},
+    }
+    if alpha == "MASK":
+        material["alphaCutoff"] = factor("alpha_cutoff", 0.5, 0.0, 1.0)
+    if surface.get("nrm_png") is not None:
+        material["normalTexture"] = {"index": add_texture(surface["nrm_png"], "normal"), "scale": normal_scale}
+    return material
+
+
+def _append_collider_groups(extension, nodes, specifications) -> None:
+    colliders = extension.setdefault("colliders", [])
+    groups = extension.setdefault("colliderGroups", [])
+    names = {group.get("name") for group in groups}
+    node_names = [node.get("name") for node in nodes]
+    counts = Counter(node_names)
+    lookup = {name: index for index, name in enumerate(node_names) if counts[name] == 1}
+    for specification in specifications:
+        name = specification["name"]
+        if not isinstance(name, str) or not name.strip() or name in names or not specification["colliders"]:
+            raise ValueError("Collider groups require a unique name and at least one collider")
+        names.add(name)
+        indices = []
+        for collider in specification["colliders"]:
+            node = lookup.get(collider["bone"])
+            shape = collider["shape"]
+            if node is None or set(shape) not in ({"sphere"}, {"capsule"}):
+                raise ValueError("Colliders require a unique bone and one sphere or capsule shape")
+            kind, dimensions = next(iter(shape.items()))
+            radius = _validate_scalar(dimensions["radius"], "collider radius", min_value=0)
+            clean_shape = {"radius": radius}
+            for key in ("offset", "tail") if kind == "capsule" else ("offset",):
+                vector = np.asarray(dimensions[key], dtype=float)
+                if vector.shape != (3,) or not np.isfinite(vector).all():
+                    raise ValueError(f"Collider {key} must be a finite 3D vector")
+                clean_shape[key] = vector.tolist()
+            indices.append(len(colliders))
+            colliders.append({"node": node, "shape": {kind: clean_shape}})
+        groups.append({"name": name, "colliders": indices})
+
+
+def _append_spring_chains(extension, nodes, new_node_count, chains) -> None:
+    extension.setdefault("specVersion", "1.0")
+    springs = extension.setdefault("springs", [])
+    extra_start = len(nodes) - new_node_count
+    extra_nodes = {node["name"]: idx for idx, node in enumerate(nodes[extra_start:], start=extra_start)}
+    used_nodes = set()
+    spring_names = {spring.get("name") for spring in springs}
+    groups_in_file = extension.get("colliderGroups", [])
+    group_names = [group.get("name") for group in groups_in_file]
+    group_counts = Counter(group_names)
+    groups_by_name = {name: index for index, name in enumerate(group_names) if group_counts[name] == 1}
+    for chain in chains:
+        name = chain["name"]
+        if not isinstance(name, str) or not name.strip() or name in spring_names:
+            raise ValueError(f"Spring chain name is empty or already used: {name!r}")
+        spring_names.add(name)
+        joints = []
+        for spec in chain["joints"]:
+            node = extra_nodes.get(spec["bone"])
+            if node is None or node in used_nodes:
+                raise ValueError(f"Spring joint must be an unused extra bone: {spec['bone']!r}")
+            if joints and node not in nodes[joints[-1]["node"]].get("children", []):
+                raise ValueError(f"Spring {name!r} must follow contiguous parent-child joints")
+            used_nodes.add(node)
+            joint = {"node": node}
+            for key in ("hitRadius", "stiffness", "gravityPower", "dragForce"):
+                if key in spec:
+                    joint[key] = _validate_scalar(spec[key], key, min_value=0.0,
+                                                  max_value=1.0 if key == "dragForce" else None)
+            if "gravityDir" in spec:
+                vector = np.asarray(spec["gravityDir"], dtype=float)
+                if vector.shape != (3,) or not np.isclose(np.linalg.norm(vector), 1.0):
+                    raise ValueError("gravityDir must be a finite unit vector")
+                joint["gravityDir"] = vector.tolist()
+            joints.append(joint)
+        if len(joints) < 2:
+            raise ValueError(f"Spring {name!r} requires at least two joints")
+        groups = [groups_by_name.get(group) if isinstance(group, str) else group
+                  for group in chain.get("collider_groups", [])]
+        if any(type(group) is not int or not 0 <= group < len(groups_in_file) for group in groups):
+            raise ValueError(f"Spring {name!r} refers to a missing or ambiguous collider group")
+        springs.append({"name": name, "joints": joints, **({"colliderGroups": groups} if groups else {})})
 
 
 def pack_single_prim_vrm(
@@ -214,22 +446,52 @@ def pack_single_prim_vrm(
     meta_name: str = "PackedGarment",
     meta_version: str = "1.0",
     meta_authors: list[str] | tuple[str, ...] | None = None,
+    extra_bones: Sequence[Mapping[str, Any]] = (),
+    morph_targets: Mapping[str, np.ndarray] | None = None,
+    alpha_mode: str = "OPAQUE",
+    alpha_cutoff: float = 0.5,
 ) -> dict[str, Any]:
     """Pack one MToon 1.0 surface onto a template VRM 1.0 skeleton."""
+    result = pack_multi_prim_vrm(
+        template_vrm, [{
+            "mesh_data": mesh_data, "base_png": base_png, "shift_png": shift_png,
+            "nrm_png": nrm_png, "material_name": material_name, "shade_color": shade_color,
+            "shading_shift": shading_shift, "shading_shift_scale": shading_shift_scale,
+            "shading_toony": shading_toony, "gi_eq": gi_eq, "normal_scale": normal_scale,
+            "outline_width": outline_width, "outline_color": outline_color,
+            "disable_outline": disable_outline, "double_sided": double_sided,
+            "morph_targets": {} if morph_targets is None else morph_targets,
+            "alpha_mode": alpha_mode, "alpha_cutoff": alpha_cutoff,
+        }], out_vrm, mesh_name=mesh_name, target_mesh_name=target_mesh_name, extra_bones=extra_bones,
+        meta_name=meta_name, meta_version=meta_version, meta_authors=meta_authors,
+    )
+    surface = result.pop("surfaces")[0]
+    return {**result, **surface}
+
+
+def pack_multi_prim_vrm(
+    template_vrm: str | Path,
+    surfaces: Sequence[Mapping[str, Any]],
+    out_vrm: str | Path,
+    *,
+    mesh_name: str = "Garment",
+    target_mesh_name: str | None = None,
+    extra_bones: Sequence[Mapping[str, Any]] = (),
+    spring_chains: Sequence[Mapping[str, Any]] = (),
+    collider_groups: Sequence[Mapping[str, Any]] = (),
+    meta_name: str = "PackedGarment",
+    meta_version: str = "1.0",
+    meta_authors: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Pack surfaces sharing a skin and morph names. See docs/garments.md for the input format."""
     out_path = Path(out_vrm)
     if out_path.suffix.lower() != ".vrm":
         raise ValueError("Expected a .vrm output path")
     if out_path.exists():
         raise FileExistsError(f"Refusing to overwrite existing VRM: {out_path}")
 
-    shade_rgb = _validate_rgb(shade_color, "shade_color")
-    outline_rgb = _validate_rgb(outline_color, "outline_color")
-    shift_factor = _validate_scalar(shading_shift, "shading_shift", min_value=-1.0, max_value=1.0)
-    shift_scale = _validate_scalar(shading_shift_scale, "shading_shift_scale", min_value=0.0, max_value=2.0)
-    toony_factor = _validate_scalar(shading_toony, "shading_toony", min_value=0.0, max_value=1.0)
-    gi_factor = _validate_scalar(gi_eq, "gi_eq", min_value=0.0, max_value=1.0)
-    nrm_scale = _validate_scalar(normal_scale, "normal_scale", min_value=0.0, max_value=4.0)
-    outline_factor = _validate_scalar(outline_width, "outline_width", min_value=0.0, max_value=0.1)
+    if not surfaces:
+        raise ValueError("At least one surface is required")
 
     template = read_glb(template_vrm)
     src = template.gltf
@@ -240,155 +502,113 @@ def pack_single_prim_vrm(
     target_node_idx = _select_target_node(src, target_mesh_name)
     src_skin_idx = int(src["nodes"][target_node_idx]["skin"])
     skin = deepcopy(src["skins"][src_skin_idx])
+    nodes = deepcopy(src["nodes"])
     bone_count = len(skin.get("joints", []))
     if bone_count == 0:
         raise ValueError("Template skin has no joints")
-
-    pos, nrm, uv, joints, weights, faces = _validate_mesh_arrays(mesh_data, bone_count)
-
-    base_bytes = _read_png_bytes(base_png, "base")
-    shift_bytes = _read_png_bytes(shift_png, "shift") if shift_png is not None else None
-    nrm_bytes = _read_png_bytes(nrm_png, "normal") if nrm_png is not None else None
+    ibm = None
+    if "inverseBindMatrices" in skin:
+        ibm = template.read_accessor(
+            int(skin["inverseBindMatrices"]), location=f"skins[{src_skin_idx}].inverseBindMatrices",
+        )
+        if ibm.shape != (bone_count, 16) or not np.isfinite(ibm).all():
+            raise ValueError("Template inverseBindMatrices must be finite with shape (joints, 16)")
+    if extra_bones:
+        ibm = _append_bones(nodes, skin, ibm, extra_bones)
 
     data = bytearray()
     buffer_views: list[dict[str, Any]] = []
     accessors: list[dict[str, Any]] = []
+    images: list[dict[str, Any]] = []
+    textures: list[dict[str, Any]] = []
 
     def add_view(blob: bytes, target: int | None = None) -> int:
-        pad = (-len(data)) % 4
-        if pad:
-            data.extend(b"\x00" * pad)
-        offset = len(data)
-        data.extend(blob)
-        entry: dict[str, Any] = {"buffer": 0, "byteOffset": offset, "byteLength": len(blob)}
+        data.extend(bytes(-len(data) % 4))
+        view = {"buffer": 0, "byteOffset": len(data), "byteLength": len(blob)}
         if target is not None:
-            entry["target"] = target
-        buffer_views.append(entry)
+            view["target"] = target
+        data.extend(blob)
+        buffer_views.append(view)
         return len(buffer_views) - 1
 
-    if "inverseBindMatrices" in skin:
-        ibm_idx = int(skin["inverseBindMatrices"])
-        ibm = template.read_accessor(ibm_idx, location=f"skins[{src_skin_idx}].inverseBindMatrices")
-        if ibm.shape != (bone_count, 16) or not np.isfinite(ibm).all():
-            raise ValueError("Template inverseBindMatrices must be finite with shape (joints, 16)")
-        ibm_bytes = ibm.astype("<f4").tobytes()
-        ibm_view = add_view(ibm_bytes)
-        skin["inverseBindMatrices"] = len(accessors)
-        accessors.append({
-            "bufferView": ibm_view,
-            "componentType": 5126,
-            "count": bone_count,
-            "type": "MAT4",
-        })
-
-    indices_flat = faces.reshape(-1)
-    use_u32 = len(pos) > 65534
-    indices = indices_flat.astype("<u4" if use_u32 else "<u2")
-    index_component_type = 5125 if use_u32 else 5123
-
-    v_pos = add_view(pos.tobytes(), 34962)
-    v_nrm = add_view(nrm.tobytes(), 34962)
-    v_uv = add_view(uv.tobytes(), 34962)
-    v_jnt = add_view(joints.tobytes(), 34962)
-    v_wgt = add_view(weights.tobytes(), 34962)
-    v_idx = add_view(indices.tobytes(), 34963)
-
-    def add_accessor(spec: dict[str, Any]) -> int:
+    def add_accessor(array, component, kind, *, target=None, bounds=False) -> int:
+        spec = {
+            "bufferView": add_view(array.tobytes(), target), "componentType": component,
+            "count": len(array), "type": kind,
+        }
+        if bounds:
+            spec.update(min=array.min(axis=0).tolist(), max=array.max(axis=0).tolist())
         accessors.append(spec)
         return len(accessors) - 1
 
-    a_pos = add_accessor({
-        "bufferView": v_pos,
-        "componentType": 5126,
-        "count": int(len(pos)),
-        "type": "VEC3",
-        "min": pos.min(axis=0).tolist(),
-        "max": pos.max(axis=0).tolist(),
-    })
-    a_nrm = add_accessor({
-        "bufferView": v_nrm,
-        "componentType": 5126,
-        "count": int(len(nrm)),
-        "type": "VEC3",
-        "min": nrm.min(axis=0).tolist(),
-        "max": nrm.max(axis=0).tolist(),
-    })
-    a_uv = add_accessor({
-        "bufferView": v_uv,
-        "componentType": 5126,
-        "count": int(len(uv)),
-        "type": "VEC2",
-    })
-    a_jnt = add_accessor({
-        "bufferView": v_jnt,
-        "componentType": 5123,
-        "count": int(len(joints)),
-        "type": "VEC4",
-    })
-    a_wgt = add_accessor({
-        "bufferView": v_wgt,
-        "componentType": 5126,
-        "count": int(len(weights)),
-        "type": "VEC4",
-    })
-    a_idx = add_accessor({
-        "bufferView": v_idx,
-        "componentType": index_component_type,
-        "count": int(len(indices)),
-        "type": "SCALAR",
-    })
+    def add_texture(path, label) -> int:
+        images.append({"mimeType": "image/png", "bufferView": add_view(_read_png_bytes(path, label))})
+        textures.append({"sampler": 0, "source": len(images) - 1})
+        return len(textures) - 1
 
-    images: list[dict[str, Any]] = [{"mimeType": "image/png", "bufferView": add_view(base_bytes)}]
-    textures: list[dict[str, Any]] = [{"sampler": 0, "source": 0}]
+    if ibm is not None:
+        skin["inverseBindMatrices"] = add_accessor(ibm.astype("<f4"), 5126, "MAT4")
 
-    mtoon: dict[str, Any] = {
-        "specVersion": "1.0",
-        "shadeColorFactor": shade_rgb,
-        "shadeMultiplyTexture": {"index": 0},
-        "shadingShiftFactor": shift_factor,
-        "shadingToonyFactor": toony_factor,
-        "giEqualizationFactor": gi_factor,
-        "outlineWidthMode": "none" if disable_outline else "worldCoordinates",
-        "outlineWidthFactor": 0.0 if disable_outline else outline_factor,
-        "outlineColorFactor": outline_rgb,
-    }
-    if shift_bytes is not None:
-        shift_img_idx = len(images)
-        images.append({"mimeType": "image/png", "bufferView": add_view(shift_bytes)})
-        shift_tex_idx = len(textures)
-        textures.append({"sampler": 0, "source": shift_img_idx})
-        mtoon["shadingShiftTexture"] = {"index": shift_tex_idx, "scale": shift_scale}
+    target_names = _morph_names(surfaces)
+    mesh: dict[str, Any] = {"name": mesh_name, "primitives": []}
+    if target_names:
+        mesh.update(weights=[0.0] * len(target_names), extras={"targetNames": target_names})
 
-    material: dict[str, Any] = {
-        "name": material_name,
-        "doubleSided": bool(double_sided),
-        "alphaMode": "OPAQUE",
-        "pbrMetallicRoughness": {
-            "baseColorTexture": {"index": 0},
-            "metallicFactor": 0.0,
-            "roughnessFactor": 1.0,
-        },
-        "extensions": {
-            _UNLIT_EXT: {},
-            _MTOON_EXT: mtoon,
-        },
-    }
-    if nrm_bytes is not None:
-        nrm_img_idx = len(images)
-        images.append({"mimeType": "image/png", "bufferView": add_view(nrm_bytes)})
-        nrm_tex_idx = len(textures)
-        textures.append({"sampler": 0, "source": nrm_img_idx})
-        material["normalTexture"] = {"index": nrm_tex_idx, "scale": nrm_scale}
+    materials = []
+    surface_reports = []
+    for index, surface in enumerate(surfaces):
+        pos, nrm, uv, joints, weights, faces = _validate_mesh_arrays(surface["mesh_data"], len(skin["joints"]))
+        use_u32 = len(pos) > 65534
+        index_component = 5125 if use_u32 else 5123
+        primitive = {
+            "mode": 4,
+            "attributes": {
+                "POSITION": add_accessor(pos, 5126, "VEC3", target=34962, bounds=True),
+                "NORMAL": add_accessor(nrm, 5126, "VEC3", target=34962, bounds=True),
+                "TEXCOORD_0": add_accessor(uv, 5126, "VEC2", target=34962),
+                "JOINTS_0": add_accessor(joints, 5123, "VEC4", target=34962),
+                "WEIGHTS_0": add_accessor(weights, 5126, "VEC4", target=34962),
+            },
+            "indices": add_accessor(faces.ravel().astype("<u4" if use_u32 else "<u2"),
+                                    index_component, "SCALAR", target=34963),
+            "material": index,
+        }
+        if target_names:
+            deltas = surface.get("morph_targets", {})
+            targets = []
+            zero_accessor = None
+            for name in target_names:
+                if name in deltas:
+                    delta = np.asarray(deltas[name], dtype="<f4")
+                    if delta.shape != pos.shape or not np.isfinite(delta).all():
+                        raise ValueError(f"Morph {name!r} must have finite position deltas matching surface {index}")
+                    accessor = add_accessor(delta, 5126, "VEC3", target=34962, bounds=True)
+                else:
+                    if zero_accessor is None:
+                        zero_accessor = add_accessor(np.zeros_like(pos), 5126, "VEC3", target=34962, bounds=True)
+                    accessor = zero_accessor
+                targets.append({"POSITION": accessor})
+            primitive["targets"] = targets
+        mesh["primitives"].append(primitive)
 
-    nodes = deepcopy(src["nodes"])
+        material = _surface_material(surface, add_texture)
+        materials.append(material)
+        surface_reports.append({
+            "vertex_count": len(pos),
+            "triangle_count": len(faces),
+            "index_component_type": index_component,
+            "material_name": material["name"],
+            "outline_mode": material["extensions"][_MTOON_EXT]["outlineWidthMode"],
+            "has_shift_texture": surface.get("shift_png") is not None,
+            "has_normal_texture": surface.get("nrm_png") is not None,
+        })
+
     for idx, node in enumerate(nodes):
         node.pop("mesh", None)
         node.pop("skin", None)
         node.pop("weights", None)
         if idx == target_node_idx:
-            node["mesh"] = 0
-            node["skin"] = 0
-
+            node.update(mesh=0, skin=0)
     vrm_ext = deepcopy(src_ext["VRMC_vrm"])
     meta = dict(vrm_ext.get("meta", {}))
     meta.pop("thumbnailImage", None)
@@ -415,6 +635,12 @@ def pack_single_prim_vrm(
     if "VRMC_springBone" in src_ext:
         extensions["VRMC_springBone"] = deepcopy(src_ext["VRMC_springBone"])
         extensions_used.add("VRMC_springBone")
+    if spring_chains or collider_groups:
+        spring = extensions.setdefault("VRMC_springBone", {"specVersion": "1.0"})
+        if collider_groups:
+            _append_collider_groups(spring, nodes, collider_groups)
+        _append_spring_chains(spring, nodes, len(extra_bones), spring_chains)
+        extensions_used.add("VRMC_springBone")
 
     doc: dict[str, Any] = {
         "asset": {
@@ -425,25 +651,11 @@ def pack_single_prim_vrm(
         "scenes": deepcopy(src.get("scenes", [{"nodes": [0]}])),
         "nodes": nodes,
         "skins": [skin],
-        "meshes": [{
-            "name": mesh_name,
-            "primitives": [{
-                "mode": 4,
-                "attributes": {
-                    "POSITION": a_pos,
-                    "NORMAL": a_nrm,
-                    "TEXCOORD_0": a_uv,
-                    "JOINTS_0": a_jnt,
-                    "WEIGHTS_0": a_wgt,
-                },
-                "indices": a_idx,
-                "material": 0,
-            }],
-        }],
+        "meshes": [mesh],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
         "images": images,
         "textures": textures,
-        "materials": [material],
+        "materials": materials,
         "accessors": accessors,
         "bufferViews": buffer_views,
         "buffers": [{"byteLength": len(data)}],
@@ -451,38 +663,19 @@ def pack_single_prim_vrm(
         "extensions": extensions,
     }
 
-    json_bytes = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-    body = _chunk(b"JSON", json_bytes, b" ") + _chunk(b"BIN\x00", bytes(data), b"\x00")
-    payload = struct.pack("<4sII", b"glTF", 2, len(body) + 12) + body
+    validation = _write_vrm(doc, data, out_path)
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = out_path.with_name(f"{out_path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        tmp_path.write_bytes(payload)
-        if out_path.exists():
-            raise FileExistsError(f"Refusing to overwrite existing VRM: {out_path}")
-        os.rename(tmp_path, out_path)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink()
-
-    validation = validate_vrm(out_path, vrm_version=1)
     return {
         "path": str(out_path),
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "bytes": len(payload),
-        "vertex_count": int(len(pos)),
-        "triangle_count": int(len(faces)),
-        "bone_count": bone_count,
-        "index_component_type": index_component_type,
-        "material_name": material_name,
+        "sha256": validation["sha256"],
+        "bytes": validation["bytes"],
+        "vertex_count": sum(surface["vertex_count"] for surface in surface_reports),
+        "triangle_count": sum(surface["triangle_count"] for surface in surface_reports),
+        "bone_count": len(skin["joints"]),
         "mesh_name": mesh_name,
-        "outline_mode": mtoon["outlineWidthMode"],
-        "has_shift_texture": shift_bytes is not None,
-        "has_normal_texture": nrm_bytes is not None,
+        "surfaces": surface_reports,
         "validation": validation,
     }
-
 
 def audit_packed_vrm(
     vrm_path: str | Path,
