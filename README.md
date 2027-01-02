@@ -4,11 +4,13 @@
 
 Edit a character in VRoid Studio from a local MCP client. Adjust the face and body, draw hair and makeup, compare the results from several angles, then save an editable character or export a VRM.
 
-Windows x64 · Local stdio · Development build `0.5.0.dev0` · [170 tools](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · Local stdio · Version `0.5.0.dev1` · [175 tools](tools/TOOLS.md) · [MIT](LICENSE)
+
+[Release status and roadmap](docs/release.md) · [Report an issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 [Flow Hair for Blender](docs/blender-flow-hair.md) builds editable forked sheets from guide curves and fits them over shoulders and clothing. This independent GPL-3.0-or-later add-on adds no MCP tools.
 
-For a smaller tool list, append `--profile hair` (37 tools) or `--profile compact` (64 tools) to the server arguments. Both use a managed copy. The default `full` keeps all existing tools. Use [shape_brush_hair](tools/TOOLS.md#shape_brush_hair) to preview brush strand changes before applying them.
+For a smaller tool list, append `--profile hair` (42 tools) or `--profile compact` (69 tools) to the server arguments. Both use a managed copy. The default `full` keeps all existing tools. Use [shape_brush_hair](tools/TOOLS.md#shape_brush_hair) to preview brush strand changes before applying them.
 
 [![MCP Badge](https://lobehub.com/badge/mcp/froz3ncore-vroid-character-mcp)](https://lobehub.com/mcp/froz3ncore-vroid-character-mcp)
 
@@ -166,7 +168,7 @@ Helpers live in [`vroid_mcp/garments/vrm_packer.py`](vroid_mcp/garments/vrm_pack
 
 ## Verification and licensing
 
-Run the offline suite from the repository root. It checks Python, JavaScript, tool schemas and the source manifest, then writes `checks.json`.
+Run the offline suite from the repository root. It checks version metadata, Python, JavaScript, tool schemas, the generated tool reference and the source manifest, then writes `checks.json`.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\run_checks.ps1 -Manifest

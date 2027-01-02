@@ -4,11 +4,13 @@
 
 透過本機 MCP 用戶端，讓 AI 在 VRoid Studio 裡調整五官和體型、繪製髮束與妝容、試穿服裝。先看多角度對照圖，再將角色另存成可編輯的專案，或匯出 VRM。
 
-Windows x64 · 本機 stdio · 開發版 `0.5.0.dev0` · [170 個工具](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · 本機 stdio · 版本 `0.5.0.dev1` · [175 個工具](tools/TOOLS.md) · [MIT](LICENSE)
+
+[發布狀態與路線](docs/release.md) · [提交 Issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new/choose) · [參與貢獻](CONTRIBUTING.md)
 
 [Flow Hair 獨立 Blender 外掛](docs/blender-flow-hair.md)可沿曲線建立分岔髮片，依肩背與衣物調整垂落方向。外掛採用 GPL-3.0-or-later，不增加 MCP 工具。
 
-可在啟動參數中加入 `--profile hair`（髮型，37 個工具）或 `--profile compact`（常用編輯，64 個工具）。兩者使用獨立副本。預設 `full` 保留全部舊介面。[髮束局部塑形、預覽與工具選擇（簡體中文）](docs/hair-flow.md)
+可在啟動參數中加入 `--profile hair`（髮型，42 個工具）或 `--profile compact`（常用編輯，69 個工具）。兩者使用獨立副本。預設 `full` 保留全部舊介面。[髮束局部塑形、預覽與工具選擇（簡體中文）](docs/hair-flow.md)
 
 [快速開始](#快速開始) · [連接已開啟的視窗](#連接已開啟的視窗) · [服裝與動作](#服裝與動作) · [效果展示](#效果展示) · [故障排除](RECOVERY.md)
 
@@ -146,7 +148,7 @@ $lab = "D:\VRoid-Character-Lab"
 
 ## 驗證與授權
 
-從專案根目錄執行離線檢查，結果寫入 `checks.json`。檢查涵蓋 Python、JavaScript、工具參數與原始碼清單。
+從專案根目錄執行離線檢查，結果寫入 `checks.json`。檢查涵蓋版本資訊、Python、JavaScript、工具參數、產生的工具參考與原始碼清單。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\run_checks.ps1 -Manifest

@@ -1,15 +1,40 @@
 {
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
- "file_count": 569,
- "total_bytes": 4489147,
+ "file_count": 578,
+ "total_bytes": 4508493,
  "tool_count": 175,
  "toolset_hash": "sha256:fb91d1773675d175ce9af49db0a7272ab4f10e61fa739d58e30eb437eb944dff",
  "files": [
   {
+   "path": ".github/ISSUE_TEMPLATE/beta-testing.yml",
+   "bytes": 1472,
+   "sha256": "23e381480834870613d1281a6c7ad0d79d301e9d7e13425c70f4f2aa07fc04b7"
+  },
+  {
+   "path": ".github/ISSUE_TEMPLATE/bug-report.yml",
+   "bytes": 2243,
+   "sha256": "9a14025a9811e9e3f97568820ef633978bc5924e2bc2624a8887d527b5867fad"
+  },
+  {
+   "path": ".github/ISSUE_TEMPLATE/config.yml",
+   "bytes": 258,
+   "sha256": "2cdc11b01099010e4bfefce43bec201b1eb6817338926750b136ebc1ab491f65"
+  },
+  {
+   "path": ".github/ISSUE_TEMPLATE/feature-request.yml",
+   "bytes": 892,
+   "sha256": "53645ff057a0fd75ba3982b89779a1c550306f86b63719c0506ea03b82c02023"
+  },
+  {
+   "path": ".github/pull_request_template.md",
+   "bytes": 496,
+   "sha256": "f253b5affa64df004932c55dbaf8e912a32d78dca41589dde469bf4ebfce46a3"
+  },
+  {
    "path": ".github/workflows/checks.yml",
-   "bytes": 1370,
-   "sha256": "e458fc7eec5a4103376553bae65118deddbd13a7be44f13ab9b209dfbff2d503"
+   "bytes": 1759,
+   "sha256": "9dc060df091715f77722a2c20d7dc5b28dede18ee5811e1e485c26f912d82eb6"
   },
   {
    "path": "ATTACHED_SESSION.md",
@@ -18,8 +43,8 @@
   },
   {
    "path": "BETA_TESTING.md",
-   "bytes": 7286,
-   "sha256": "21703cb2a356a8b409505323986e3d00187d21d4bc471f25b54b28142c75ce99"
+   "bytes": 7448,
+   "sha256": "96b80dde46d839c35d49214f6d3ff5f567f8bd6094b7dc25f4d1aa60a2af9a09"
   },
   {
    "path": "BLENDER_SETUP.zh-CN.md",
@@ -33,8 +58,13 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 26978,
-   "sha256": "98ae8f9b8e88c89936e3ec72266279e15eeced8423817c22ce681eb911fa2d1b"
+   "bytes": 27769,
+   "sha256": "96269c4a4e2e0f4d264f21f1d120f5632e48ce2eded603a1c3f2c3cacd1290b7"
+  },
+  {
+   "path": "CONTRIBUTING.md",
+   "bytes": 3165,
+   "sha256": "5cbb0c8c5ed1be457e31ef10241cc2a6a0244b23542f8101324a6413f31afd75"
   },
   {
    "path": "LICENSE",
@@ -63,18 +93,18 @@
   },
   {
    "path": "README.md",
-   "bytes": 12224,
-   "sha256": "820e643cc010b3a58e9a98daed87d200cfc3b8119471bd2febc086ec17ea35fe"
+   "bytes": 12432,
+   "sha256": "602063a2ed9b65c03eff00167db99f8db34e17a15847b2cd6a911ec20530d982"
   },
   {
    "path": "README.zh-CN.md",
-   "bytes": 14419,
-   "sha256": "3cf4caee8598a0081cd710d3c7a0e82ecdf250fd7e017af378bbe7cfe96c223f"
+   "bytes": 14618,
+   "sha256": "3211e4ad745ed3420a66b23330918987944368cb8e630acccc5937969cd2dc35"
   },
   {
    "path": "README.zh-TW.md",
-   "bytes": 11011,
-   "sha256": "ce06eca524b5370d272182a337059483d39ce44496f2ad5de68d4349a559c9dd"
+   "bytes": 11210,
+   "sha256": "e86644721fe3f520c758f483022135fb1bf8a28cde13369056702462ca7dbb08"
   },
   {
    "path": "RECOVERY.md",
@@ -93,8 +123,8 @@
   },
   {
    "path": "SCOPE.md",
-   "bytes": 9091,
-   "sha256": "f19fb0231ab9863942ff14f72bd4ace7233dcbdab4c606d82a52987f92f9c2ec"
+   "bytes": 8989,
+   "sha256": "5166190f3f04d89c8ed249d5f2e7320444343768a4fc60d32a9a40feb3413e68"
   },
   {
    "path": "TEXTURE_LAYERS.md",
@@ -337,6 +367,11 @@
    "sha256": "6eb8a345c44f800348afde5ba7b51d0480115a2072ae236eacb9a176850f40f4"
   },
   {
+   "path": "docs/release.md",
+   "bytes": 3363,
+   "sha256": "eb213d561b34e793da226462af8fa5112aac27f5aa6f1190ee866d0bf2f2fb17"
+  },
+  {
    "path": "docs/superpowers/native-migration-acceptance.md",
    "bytes": 13672,
    "sha256": "a3ccc33f072e38df50fc9c7f8be17564538092bc4cff853c832e7ffc0f4f270c"
@@ -372,9 +407,14 @@
    "sha256": "6462b20a3c41e5184cbee78592dfd687f85259ca3c726a8c1600fe7595f17f93"
   },
   {
+   "path": "package-lock.json",
+   "bytes": 685,
+   "sha256": "623228a1c70f4b0e0f08bf9c8ccaf24333c185c46e9a189c5b9269cc6dcc90bf"
+  },
+  {
    "path": "package.json",
    "bytes": 224,
-   "sha256": "4c57301b5fa96d66ef87cee252e57846ba5b66fd38a8376e53cf8d6e229ccc59"
+   "sha256": "2f8c56b4d1b6dabe80c9f4b47a186f0325c189cfc5705edf76d4536de01047df"
   },
   {
    "path": "pipeline/blender-addons/flow_hair/COPYING",
@@ -1254,7 +1294,7 @@
   {
    "path": "pyproject.toml",
    "bytes": 1005,
-   "sha256": "98e3cce2969ce71d1e42f36f350caa6360c9ae16cbc22457137b5ea182de3ba2"
+   "sha256": "4850590927a4262d7bdc6ed3b714b8276a6e15454fd3952481339bc466868826"
   },
   {
    "path": "tests/advanced_materials_test.js",
@@ -2067,6 +2107,11 @@
    "sha256": "bad3bb0365eb6b534a1459bd1452e6a53ede8eeaa06f4ec985f0b59c7f8a1d73"
   },
   {
+   "path": "tools/check_version.py",
+   "bytes": 3819,
+   "sha256": "b9c2c9d67ecd3ed0c76fcaeec486015ea0572a5421044651a8c65455b05080d7"
+  },
+  {
    "path": "tools/check_visual_capture.py",
    "bytes": 2760,
    "sha256": "9516ba1c02e80bbdc327d4f9c7214f2384573a74f7f53793b66652ed3a90e017"
@@ -2083,8 +2128,8 @@
   },
   {
    "path": "tools/gen_tool_docs.py",
-   "bytes": 12098,
-   "sha256": "f353f7a66161a23fdb25cf70e9e53d86e4791945920ee321ed3ba59ef3ea4447"
+   "bytes": 12168,
+   "sha256": "974dea4c1043dead90b889e37ac9332b919b83d4893571c06decbbc089a06439"
   },
   {
    "path": "tools/hair_report.py",
@@ -2108,8 +2153,8 @@
   },
   {
    "path": "tools/run_checks.ps1",
-   "bytes": 12970,
-   "sha256": "3111d888807407f701e5c65ad3eacfd318de66a5bbe0a339ced69ed6eaaca6d3"
+   "bytes": 13841,
+   "sha256": "98a023e2f1979b9ecf55d40974bfcf54c9145be1acb0effb58b0ca98e6628577"
   },
   {
    "path": "tools/run_matrix.py",
@@ -2123,8 +2168,8 @@
   },
   {
    "path": "tools/source_manifest.py",
-   "bytes": 6280,
-   "sha256": "b995ed434e51e42cb7212f627f771812416041467907f7a37767d80063696bcf"
+   "bytes": 6337,
+   "sha256": "2dfdd802c3ab9a14b39777a6964e4fd9f4dc94fef762bd89c24a8c59d73ca3b4"
   },
   {
    "path": "tools/tool_manifest.py",
@@ -2144,7 +2189,7 @@
   {
    "path": "vroid_mcp/__init__.py",
    "bytes": 288,
-   "sha256": "76189e19a9f261209a13b91f351f1f9f7daaf955fe3986455eca2e15ce03ca0f"
+   "sha256": "dbd0260741ddfa3d2fc6e0078a31754ecbd3a42acb92949890050603c80ab25e"
   },
   {
    "path": "vroid_mcp/attached_ui.py",
@@ -2683,8 +2728,8 @@
   },
   {
    "path": "vroid_mcp/server.py",
-   "bytes": 28143,
-   "sha256": "e76462ea427b17ec457e83e9af33a736f0f8264a39ec1efef9a927e568747004"
+   "bytes": 28252,
+   "sha256": "c06a580ae83c1c37a67a2dd7dcb9166b0418646f79cfaa6288d81e018cb8f96f"
   },
   {
    "path": "vroid_mcp/silhouette.py",

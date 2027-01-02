@@ -31,7 +31,8 @@ param(
     [switch]$SkipJs,
     [switch]$Manifest,
     [switch]$Provenance,
-    [string]$Tag = ''
+    [string]$Tag = '',
+    [string]$VersionBase = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -148,6 +149,16 @@ $envDetail = [ordered]@{
 }
 Add-Result 'environment' 'pass' ((Get-Date) - $envStarted).TotalSeconds $envDetail
 
+# --------------------------------------------------------------------- version
+$stage = Get-Date
+$log = Join-Path $Out 'version.log'
+$versionArgs = @((Join-Path $repo 'tools\check_version.py'))
+if ($VersionBase) { $versionArgs += @('--base', $VersionBase) }
+$code = Invoke-Logged -Exe $Python -Arguments $versionArgs -Log $log
+Add-Result 'version' $(if ($code -eq 0) { 'pass' } else { 'fail' }) ((Get-Date) - $stage).TotalSeconds @{
+    exit_code = $code; base = $VersionBase; log = $log
+}
+
 # --------------------------------------------------------------------- unit
 if (-not $SkipUnit) {
     $stage = Get-Date
@@ -179,6 +190,13 @@ if (-not $SkipTools) {
 
 # ---------------------------------------------------------- source manifest
 if ($Manifest) {
+    $stage = Get-Date
+    $log = Join-Path $Out 'tool-reference.log'
+    $code = Invoke-Logged -Exe $Python -Arguments @((Join-Path $repo 'tools\gen_tool_docs.py'), '--check') -Log $log
+    Add-Result 'tool-reference' $(if ($code -eq 0) { 'pass' } else { 'fail' }) ((Get-Date) - $stage).TotalSeconds @{
+        exit_code = $code; log = $log
+    }
+
     $stage = Get-Date
     $manifestPath = Join-Path $repo 'pipeline\source-manifest.json'
     $log = Join-Path $Out 'source-manifest.log'

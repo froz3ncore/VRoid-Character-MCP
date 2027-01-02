@@ -1,0 +1,24 @@
+name: Feature request / 功能建议
+description: Propose an improvement to a VRoid, MCP or Blender workflow.
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case / 使用场景
+      description: Describe what you are trying to achieve and where the current workflow gets stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome / 期望结果
+      description: Describe the result and how you would verify it. For a file workflow, include the expected input and output formats.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Current workflow and constraints / 当前做法与约束
+      description: Include tools you tried, Studio or Blender versions when applicable, and any shareable example.

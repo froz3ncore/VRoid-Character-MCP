@@ -1,8 +1,9 @@
 # External beta acceptance / 外部试用验收
 
-This procedure originated with the 103-tool upstream **0.5.0.dev0** snapshot.
-For the fork, record the actual toolset hash and also run the applicable cases
-in the [migration acceptance checklist](docs/superpowers/native-migration-acceptance.md).
+Use the exact candidate revision or release archive announced for testing. Record
+its project version, commit or archive hash, profile and actual toolset hash. Run
+the applicable cases in the [native acceptance checklist](docs/superpowers/native-migration-acceptance.md).
+See the [release roadmap](docs/release.md) for the stable-release criteria.
 
 Status: **ready for independent testing; external acceptance pending**. A local
 clean checkout, CI, or another process on the developer's machine is not an
@@ -40,8 +41,12 @@ VRoid binaries by default; logs may also contain local identifiers.
 {
   "schema": "vroid-external-beta-acceptance-v1",
   "tester_alias": "",
+  "project_version": "",
   "source_revision_or_archive_sha256": "",
-  "machine_environment": {"windows": "", "python": "", "blender": ""},
+  "tool_profile": "full",
+  "toolset_hash": "",
+  "machine_environment": {"windows": "", "python": "", "node": "", "blender": ""},
+  "studio": {"version": "", "distribution": "", "game_assembly_sha256": "", "metadata_sha256": ""},
   "developer_environment_reused": false,
   "doctor": {"exit_code": null, "report_attached": false},
   "public_sample": {"exit_code": null, "report_attached": false},
@@ -57,15 +62,13 @@ VRoid binaries by default; logs may also contain local identifiers.
 }
 ```
 
-Before calling this stable: obtain at least **two independent tester records**,
-resolve or explicitly document every blocking installation/data-loss issue,
-and review actual saved outputs. Keep hairstyle-dependent height measurement, limited M00 support,
-global-only visible hair colour, unfinished skirt collision and engine physics
-boundaries explicit. Functional acceptance and character-art adoption are separate.
+Before calling this stable, obtain at least **two passing independent tester records**
+for the candidate and review the saved outputs. Follow the [release criteria](docs/release.md)
+for unresolved failures. Submit a [beta feedback issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new?template=beta-testing.yml)
+with the report and any shareable evidence.
 
-稳定版前至少需要两份独立试用记录，并处理或明确标注安装阻碍和保存风险，实际检查
-产物。发型影响身高测量、M00 范围、逐束可见发色、裙摆碰撞和引擎物理边界继续保留。工具验收
-与角色最终美术采用分别记录。
+稳定版前至少需要两份针对候选版本的独立通过记录和保存产物检查。通过试用反馈表单提交报告，
+首次遇到的阻碍也可提交。[发布路线与已知范围](docs/release.md)
 
 ## Upstream baseline evidence / 上游基线证据
 

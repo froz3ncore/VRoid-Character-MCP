@@ -23,7 +23,7 @@ from anyio import CancelScope
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from . import (toolset, tools_accessories, tools_capture, tools_hair, tools_parameters,
+from . import (__version__, toolset, tools_accessories, tools_capture, tools_hair, tools_parameters,
                tools_wear, tools_ordinary, tools_groups, tools_catalog, bridge)
 from .runtime import Runtime
 from .exception_notes import add_exception_note
@@ -221,6 +221,7 @@ def create_server(lab: Path, variant: str, model_file: Path | None = None, *,
         'Capture before and after images. Use save_as for a new file. Never retry uncertain edits. '
         'Restart the server with --profile full for other workflows.')
     mcp = _VRoidServer('VRoid Character MCP', lifespan=lifespan, instructions=instructions)
+    mcp._mcp_server.version = __version__  # FastMCP leaves this at the SDK version by default.
 
     def ready_tool(**options):
         """Register the tool now, launch the app on first use."""

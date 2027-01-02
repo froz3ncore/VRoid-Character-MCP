@@ -1,0 +1,36 @@
+name: Beta feedback / 外部试用反馈
+description: Record an independent candidate test or a blocker encountered during it.
+title: "[Beta] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Follow the [external test procedure](https://github.com/froz3ncore/VRoid-Character-MCP/blob/main/BETA_TESTING.md). Test from a fresh checkout or archive in your own environment. Redact local identifiers and share only evidence you are allowed to publish.
+  - type: input
+    id: candidate
+    attributes:
+      label: Candidate version and revision or archive hash / 候选版本与提交或压缩包哈希
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Overall result / 总体结果
+      options:
+        - Passed / 通过
+        - Blocked / 遇到阻断
+        - Partially completed / 部分完成
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Test record / 验收记录
+      description: Paste the completed report from the procedure, including your environment, doctor result, public sample and observations after reopening the saved files.
+    validations:
+      required: true
+  - type: textarea
+    id: follow-up
+    attributes:
+      label: First blocker or documentation feedback / 首个阻断或文档反馈
+      description: If blocked, include the step, exact error and recovery result. If passed, note any step that needed extra help.

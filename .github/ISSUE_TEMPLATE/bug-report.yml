@@ -1,0 +1,54 @@
+name: Bug report / 缺陷报告
+description: Report a reproducible problem with installation, editing, export or a helper.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Chinese are welcome. Reproduce write operations with a disposable copy and share only redacted excerpts. See the [recovery guide](https://github.com/froz3ncore/VRoid-Character-MCP/blob/main/RECOVERY.md) if a save or edit has an uncertain result.
+  - type: input
+    id: project-version
+    attributes:
+      label: Project version and source revision / 项目版本与提交
+      description: Find the version in MCP server information or the doctor report. Add the tag or Git commit if known.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Workflow / 使用方式
+      options:
+        - Isolated Studio copy / 独立副本
+        - Attached Studio window / 连接已打开的窗口
+        - Offline VRM or Blender helper / 离线 VRM 或 Blender 工具
+        - Installation or MCP connection / 安装或连接
+        - Other / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 运行环境
+      description: Provide Windows, Python, Node and the MCP client. When applicable include Studio version and distribution, profile, F00 or M00, and relevant Blender version.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the tool or command, key arguments and anything that must happen beforehand.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results / 预期与实际结果
+      description: For save or export problems, say whether a file was written and whether it reopened successfully.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and evidence / 日志与证据
+      description: Share relevant error text, a redacted doctor result or screenshots. Remove profile paths, personal identifiers, secrets and private assets.

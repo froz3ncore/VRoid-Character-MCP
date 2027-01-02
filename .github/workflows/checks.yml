@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -39,8 +40,11 @@ jobs:
         env:
           PYTHONUTF8: '1'
           PYTHONIOENCODING: utf-8
+          VERSION_BASE: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.base.sha) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: |
-          & .\tools\run_checks.ps1 -Manifest -Out "$env:RUNNER_TEMP\vroid-checks"
+          $checkArgs = @('-Manifest', '-Out', "$env:RUNNER_TEMP\vroid-checks")
+          if ($env:VERSION_BASE) { $checkArgs += @('-VersionBase', $env:VERSION_BASE) }
+          & .\tools\run_checks.ps1 @checkArgs
           exit $LASTEXITCODE
       - name: Retain check reports
         if: always()

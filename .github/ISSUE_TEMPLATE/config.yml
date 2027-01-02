@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting and recovery / 排错与恢复
+    url: https://github.com/froz3ncore/VRoid-Character-MCP/blob/main/RECOVERY.md
+    about: Diagnose setup, blocked native operations or interrupted sessions.

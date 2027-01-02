@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased — external garment, hair and skin helpers
+## 0.5.0.dev1 — 2027-01-02 (development snapshot)
+
+- Synchronized Python, the npm agent and MCP initialization metadata. Added issue forms, a contribution guide, and an offline CI check for version consistency and increases on updates to `main`.
+- The default profile exposes 175 MCP tools. The hair profile exposes 42 tools and the compact profile exposes 69 tools.
+
+### Native hair editing and offline VRM inspection
+
+- Added batch brush-point editing, local strand shaping, custom camera framing, and compatibility fixes for hair curves in standalone VRoid Studio 2.16.0.
+- Added VRM hair dynamics and layer separation tools. Hair checks can report oblique openings, sampled-motion crossings and the strands involved. See [hair workflows](docs/hair-flow.md).
+- Fixed capture handling around the bone editor and limited busy-poll retry to operations that were explicitly rejected before execution.
+
+### External garment, hair and skin helpers
 
 - `vroid_mcp/diagnostics.py` adds an optional bounded `numpy` + `Pillow` PNG round-trip probe (`dependency.garment_analysis` / `garment_analysis_deps`); failures warn without blocking Studio-only preflight.
 - `vroid_mcp/garments/vrm_packer.py` packs a single skinned MToon 1.0 + `KHR_materials_unlit` surface onto a template VRM 1.0 skeleton with dynamic `inverseBindMatrices` lookup, welded smooth normals, automatic `uint16`/`uint32` indices, dual outline output (`outlineWidthMode="none"` / `"worldCoordinates"`), `validate_vrm` verification and `audit_packed_vrm()`. No MCP tools added.
@@ -11,34 +22,34 @@
 - Added garment weight inpainting, behind-the-scenes Blender pattern sewing and UV projection, and VRM packing for multiple surfaces, auxiliary joints, morph targets and collider groups. The existing single-surface Python entry point remains compatible.
 - Added landmark-based skirt, open-hem and scarf spring templates, selected VRM hair-chain subdivision and weight transfer, SVD-guarded corrective morph baking and true-bone heel geometry checks. The [Blender setup](BLENDER_SETUP.zh-CN.md) and [garment workflow](docs/garments.md) cover the new entry points and external garment-making rules.
 
-## Unreleased — Flow Hair Blender add-on
+### Flow Hair Blender add-on
 
 - Added the standalone GPL-3.0-or-later [Flow Hair Blender add-on](docs/blender-flow-hair.md) under `pipeline/blender-addons/flow_hair/` with Blender runners `tools/build_flow_hair.py`, `tools/check_flow_hair.py` and `tools/package_flow_hair.py`. The MCP server does not load this add-on and no MCP tools were added.
 
-## Unreleased — multi-pose garment diagnostics
+### Multi-pose garment diagnostics
 
 - Compare actual native Dress-up geometry across poses, track joint-relative drift and locate sampled contacts at shoulders, armpits, cuffs, waist and hem. Use existing capture files offline or hold selected clips in an isolated copy. See [garment diagnostics](docs/garments.md#多姿态适配诊断).
 
-## Unreleased — garment analysis and batch export
+### Garment analysis and batch export
 
 - Inspect VRoid VRM 1.0 garment slots, weighted bones, spring dependencies and body masks offline. Extract selected surfaces into a skinned GLB. Requires NumPy and Pillow.
 - Preflight independent outfits and export them in disposable copies with fresh source reloads, native readback and a JSON report. See the [workflow](docs/garments.md).
 
-## Unreleased — custom item exchange
+### Custom item exchange
 
 - In standalone copies, `import_custom_item` registers an external `.vroidcustomitem` through VRoid and optionally wears it. `apply_custom_item` also accepts an exact registered path in that copy. `export_custom_item` copies the saved registration to a new file, including unworn items.
 - The native import entry point and success dialog were identified using [brainrom/vroid-studio-mcp v1.1.0](https://github.com/brainrom/vroid-studio-mcp/releases/tag/v1.1.0) as a reference. This implementation uses the existing bridge, task tracking and registered selection.
 
-## Unreleased — 3D hair paths
+### 3D hair paths
 
 - `draw_hair_strand` adds a strand to an existing brush group from 2–64 local 3D points in supported standalone copies. It can orient the strand automatically or use supplied unit normals. It reads back the native points, groups the stroke into one Undo step, and stops on uncertain history. The native stroke sequence is adapted from foxfire-games `b867baa`.
 
-## Unreleased — body paint
+### Body paint
 
 - Added BodySkin UV masks, clipped marks, PNG decals, seeded freckles, moles, and a Foot-only toenail inspection/color path. Shared UV is reported and is not treated as independent left/right edits. Toenails that are not isolated caps are refused instead of guessed. Fingernails stay on `export_nail_uv_map`. New pixels are one native layer; the model is not saved and caller PNGs are not rewritten. See BODY_PAINT.md for the flow and acceptance boundaries.
 - Fixed new-layer image/command lifetimes during native RGBA allocation and normalized boxed value-type path arguments. Decals now validate opaque pixels outside the canvas before publishing. Toenail painting requires measured Foot-to-canvas geometry/skin/UV correspondence, rejects shared skin pixels, and rechecks the binding before import. [Follow-up evidence](docs/native-evidence/2026-11-14-body-paint-fixes.md) separates isolated native persistence checks from offline targeting tests.
 
-## Unreleased — community fork capabilities
+### Community fork capabilities
 
 - Adopted the mcjo79 capability migration from BunnyBlack `feat/mcjo79-capability-migration` (`c19aeff`). [MIGRATION.md](MIGRATION.md) maps the 53 source operations. New areas include group and garment controls, native texture and hair edits, camera capture, VRM export options, a lab-local preset catalog, guarded session transitions and `run_batch`. The Python/Frida architecture is unchanged; the source BepInEx/Harmony/HTTP runtime is not included.
 - Kept this repository's guarded VRoid Studio 2.16 compatibility: the pixiv-signed standalone assembly, per-process registry isolation, the managed-reference write barrier, the shoe-catalog fallback, and the 120-second startup retry. The Steam 2.16.0 assembly hash identified by that fork is not admitted. Admitted packages with a published metadata pin must match it.

@@ -63,6 +63,8 @@ pipeline/lab-codex/
 !/PUBLIC_SAMPLE.md
 !/REGRESSION.md
 !/BETA_TESTING.md
+!/CONTRIBUTING.md
+!/.github/pull_request_template.md
 !/ATTACHED_SESSION.md
 !/TEXTURE_LAYERS.md
 !/BODY_PAINT.md
@@ -84,6 +86,7 @@ temp/
 !/docs/
 !/docs/hair-flow.md
 !/docs/blender-flow-hair.md
+!/docs/release.md
 !/docs/superpowers/
 !/docs/superpowers/**/
 !/docs/superpowers/**/*.md
