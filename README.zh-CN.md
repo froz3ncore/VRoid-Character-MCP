@@ -4,7 +4,7 @@
 
 用自然语言让 AI 在本机 VRoid Studio 里捏脸、调整体型、绘制发束和妆容、试穿服装。你可以先看多角度对比图，再把角色另存为可编辑的工程，或导出 VRM。
 
-Windows x64 · 本地 stdio · 版本 `0.5.0.dev1` · [175 个工具](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · 本地 stdio · 版本 `0.5.0.dev2` · [175 个工具](tools/TOOLS.md) · [MIT](LICENSE)
 
 [发布状态与路线](docs/release.md) · [提交 Issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new/choose) · [参与贡献](CONTRIBUTING.md)
 

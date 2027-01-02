@@ -6,4 +6,4 @@ inside a designated copy or an explicitly attached compatible VRoid window.
 
 __all__ = ['__version__']
 
-__version__ = '0.5.0.dev1'
+__version__ = '0.5.0.dev2'

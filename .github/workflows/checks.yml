@@ -42,9 +42,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           VERSION_BASE: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.base.sha) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: |
-          $checkArgs = @('-Manifest', '-Out', "$env:RUNNER_TEMP\vroid-checks")
-          if ($env:VERSION_BASE) { $checkArgs += @('-VersionBase', $env:VERSION_BASE) }
-          & .\tools\run_checks.ps1 @checkArgs
+          & .\tools\run_checks.ps1 -Manifest -Out "$env:RUNNER_TEMP\vroid-checks" -VersionBase $env:VERSION_BASE
           exit $LASTEXITCODE
       - name: Retain check reports
         if: always()

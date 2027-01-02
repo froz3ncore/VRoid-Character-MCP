@@ -4,7 +4,7 @@
 
 Edit a character in VRoid Studio from a local MCP client. Adjust the face and body, draw hair and makeup, compare the results from several angles, then save an editable character or export a VRM.
 
-Windows x64 · Local stdio · Version `0.5.0.dev1` · [175 tools](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · Local stdio · Version `0.5.0.dev2` · [175 tools](tools/TOOLS.md) · [MIT](LICENSE)
 
 [Release status and roadmap](docs/release.md) · [Report an issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 

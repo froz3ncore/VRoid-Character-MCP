@@ -1,8 +1,8 @@
 # Release roadmap / 发布路线
 
-`0.5.0.dev1` is a development snapshot. The proposed first stable GitHub Release for this repository is `v0.5.0`. Compatibility is limited to the Windows x64 builds admitted by the [Studio fingerprint list](../vroid_mcp/supported_builds.py). See [GitHub Releases](https://github.com/froz3ncore/VRoid-Character-MCP/releases) for published downloads.
+Development snapshots are available from `main`. The proposed first stable GitHub Release for this repository is `v0.5.0`. Compatibility is limited to the Windows x64 builds admitted by the [Studio fingerprint list](../vroid_mcp/supported_builds.py). See [GitHub Releases](https://github.com/froz3ncore/VRoid-Character-MCP/releases) for published downloads.
 
-`0.5.0.dev1` 是开发快照。首个正式版拟定为 `v0.5.0`，已有历史实机记录可供复测，当前候选仍需完成原生回归和两份独立外测。候选版验收通过后即可发正式版，发布日期取决于这些结果。[支持范围与既有证据](../SCOPE.md)
+`main` 提供开发快照。首个正式版拟定为 `v0.5.0`，已有历史实机记录可供复测，候选版仍需完成原生回归和两份独立外测。候选版验收通过后即可发正式版，发布日期取决于这些结果。[支持范围与既有证据](../SCOPE.md)
 
 ## Release criteria / 发布条件
 

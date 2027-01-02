@@ -4,7 +4,7 @@
 
 透過本機 MCP 用戶端，讓 AI 在 VRoid Studio 裡調整五官和體型、繪製髮束與妝容、試穿服裝。先看多角度對照圖，再將角色另存成可編輯的專案，或匯出 VRM。
 
-Windows x64 · 本機 stdio · 版本 `0.5.0.dev1` · [175 個工具](tools/TOOLS.md) · [MIT](LICENSE)
+Windows x64 · 本機 stdio · 版本 `0.5.0.dev2` · [175 個工具](tools/TOOLS.md) · [MIT](LICENSE)
 
 [發布狀態與路線](docs/release.md) · [提交 Issue](https://github.com/froz3ncore/VRoid-Character-MCP/issues/new/choose) · [參與貢獻](CONTRIBUTING.md)
 

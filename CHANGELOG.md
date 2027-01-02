@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0.dev2 — 2027-01-02 (development snapshot)
+
+- Pass named PowerShell arguments explicitly when starting the Windows CI checks so that the report directory and prior version are bound correctly.
+
 ## 0.5.0.dev1 — 2027-01-02 (development snapshot)
 
 - Synchronized Python, the npm agent and MCP initialization metadata. Added issue forms, a contribution guide, and an offline CI check for version consistency and increases on updates to `main`.

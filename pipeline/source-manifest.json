@@ -2,7 +2,7 @@
  "schema": "vroid-source-manifest-v2",
  "note": "Replaces the per-round 17 / 19 / 153 file snapshots; verify a checkout with --check. Native binaries, model assets and generated renders stay local. SHA-256 and byte counts normalize CRLF to LF.",
  "file_count": 578,
- "total_bytes": 4508493,
+ "total_bytes": 4508599,
  "tool_count": 175,
  "toolset_hash": "sha256:fb91d1773675d175ce9af49db0a7272ab4f10e61fa739d58e30eb437eb944dff",
  "files": [
@@ -33,8 +33,8 @@
   },
   {
    "path": ".github/workflows/checks.yml",
-   "bytes": 1759,
-   "sha256": "9dc060df091715f77722a2c20d7dc5b28dede18ee5811e1e485c26f912d82eb6"
+   "bytes": 1659,
+   "sha256": "a8289440ac09fcfb4828b2e663e33d2dd1b879d67cdfba16494f5bd8ed757bfb"
   },
   {
    "path": "ATTACHED_SESSION.md",
@@ -58,8 +58,8 @@
   },
   {
    "path": "CHANGELOG.md",
-   "bytes": 27769,
-   "sha256": "96269c4a4e2e0f4d264f21f1d120f5632e48ce2eded603a1c3f2c3cacd1290b7"
+   "bytes": 27972,
+   "sha256": "3a6a9c38d77c0213775bfed42f19e1ec01ed752f2817692e1f206e4d6af6abba"
   },
   {
    "path": "CONTRIBUTING.md",
@@ -94,17 +94,17 @@
   {
    "path": "README.md",
    "bytes": 12432,
-   "sha256": "602063a2ed9b65c03eff00167db99f8db34e17a15847b2cd6a911ec20530d982"
+   "sha256": "9f27c6cbefaeea5498907bd62ab4d6d68fb51e63d0fc0ac3aae55be4f19e16a2"
   },
   {
    "path": "README.zh-CN.md",
    "bytes": 14618,
-   "sha256": "3211e4ad745ed3420a66b23330918987944368cb8e630acccc5937969cd2dc35"
+   "sha256": "02b7cb6e9d9160417b491ecb4c47063dce88088ac692f4c46baf782ca6f8bd83"
   },
   {
    "path": "README.zh-TW.md",
    "bytes": 11210,
-   "sha256": "e86644721fe3f520c758f483022135fb1bf8a28cde13369056702462ca7dbb08"
+   "sha256": "072ce0ac230e76ae1002e24d857496f0abe316f3cc280ae275a4173195fcd704"
   },
   {
    "path": "RECOVERY.md",
@@ -368,8 +368,8 @@
   },
   {
    "path": "docs/release.md",
-   "bytes": 3363,
-   "sha256": "eb213d561b34e793da226462af8fa5112aac27f5aa6f1190ee866d0bf2f2fb17"
+   "bytes": 3366,
+   "sha256": "48e27b402d8b5a6554681724c90a5eeebec1e77a204b1d92ee52b0f4e52fbd7c"
   },
   {
    "path": "docs/superpowers/native-migration-acceptance.md",
@@ -409,12 +409,12 @@
   {
    "path": "package-lock.json",
    "bytes": 685,
-   "sha256": "623228a1c70f4b0e0f08bf9c8ccaf24333c185c46e9a189c5b9269cc6dcc90bf"
+   "sha256": "65e3d5e569f493ac693e882bdd50ad78b4e7933352d83bf458b7c5249c49e8b2"
   },
   {
    "path": "package.json",
    "bytes": 224,
-   "sha256": "2f8c56b4d1b6dabe80c9f4b47a186f0325c189cfc5705edf76d4536de01047df"
+   "sha256": "c29968f01c6bb2ae48c57d712357472e729f1303ce50b50d84eae68dad8888c4"
   },
   {
    "path": "pipeline/blender-addons/flow_hair/COPYING",
@@ -1294,7 +1294,7 @@
   {
    "path": "pyproject.toml",
    "bytes": 1005,
-   "sha256": "4850590927a4262d7bdc6ed3b714b8276a6e15454fd3952481339bc466868826"
+   "sha256": "5944b6c37b5557a3b78b5dc61381d937d4ae7764ed577bcc25b9a5a4663d3f97"
   },
   {
    "path": "tests/advanced_materials_test.js",
@@ -2189,7 +2189,7 @@
   {
    "path": "vroid_mcp/__init__.py",
    "bytes": 288,
-   "sha256": "dbd0260741ddfa3d2fc6e0078a31754ecbd3a42acb92949890050603c80ab25e"
+   "sha256": "73be82173bcd4489bcd09d160e3834e91b632b10bc60fdd1a358804ac42bc971"
   },
   {
    "path": "vroid_mcp/attached_ui.py",
